@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "blueberry.keybinds",
+  "name": "@title",
+  "version": "2.2.1",
+  "api": 1,
+  "permissions": [
+    "exec",
+    "compositor"
+  ],
+  "contributes": {
+    "windows": [
+      {
+        "id": "editor",
+        "file": "Editor.qml"
+      }
+    ],
+    "menuItems": [
+      {
+        "id": "editor",
+        "name": "@title",
+        "icon": "",
+        "action": {
+          "ipc": "toggleEditor"
+        }
+      }
+    ]
+  },
+  "authors": [
+    "BlueBerry2100"
+  ],
+  "license": "AGPL-3.0-or-later",
+  "icon": "",
+  "description": "@description",
+  "main": "Main.qml",
+  "i18n": "i18n",
+  "serpantinum": ">=2.8.0",
+  "tags": [
+    "keyboard",
+    "shortcuts",
+    "keybindings",
+    "hotkeys",
+    "hyprland",
+    "niri",
+    "sway",
+    "mango",
+    "umbriel"
+  ]
+}
