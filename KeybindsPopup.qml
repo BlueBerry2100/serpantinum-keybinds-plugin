@@ -137,14 +137,15 @@ Item {
     readonly property var labels: groupNames.map((g, i) => tr("g" + i))
     function titleFor(b) {
         if (b.cmd === toggleCommand && (b.name === toggleCommand || b.name === "Комбинации клавиш")) return tr("title");
-        if (nativeFile && b.name === b.cmd) {
+        if (nativeFile && b.label) return tr(b.label);
+        if (nativeFile && typeof b.cmd === "string" && b.name === b.cmd) {
             let cmd = b.cmd;
             let names = {"kitty":"terminal","$terminal":"terminal","serpantinum lock":"lock","serpantinum reload":"restart",
                          "serpantinum msg bar autohide":"autohide","playerctl play-pause":"play","playerctl previous":"previous",
                          "playerctl next":"next","serpantinum volume lower":"quieter","serpantinum volume raise":"louder",
                          "serpantinum brightness lower":"dimmer","serpantinum brightness raise":"brighter"};
             if (cmd.startsWith("serpantinum msg toggle ")) return tr(cmd.split(" ").pop());
-            if (names[cmd]) return tr(names[cmd]);
+            if (Object.prototype.hasOwnProperty.call(names, cmd)) return tr(names[cmd]);
         }
         return b.name;
     }
@@ -188,6 +189,7 @@ Item {
     property var draft: ({})
     property string draftKeys: ""
     property bool capturing: false
+    property bool confirmingDelete: false
     property string statusText: ""
     property bool statusError: false
     property bool loadFailed: true
@@ -313,11 +315,24 @@ Item {
                 return b;
             }
         }
+        if (nativeFile && documentData && (documentData.reserved || []).some(key => normalizeKeys(key) === norm))
+            return {name: tr("uneditableShortcut")};
         return null;
     }
 
     function hyprKeyName(event) {
         let k = event.key;
+        // Qt may report a shifted symbol instead of the key's base name.
+        if (nativeFile && (event.modifiers & Qt.ShiftModifier)) {
+            let code = event.nativeScanCode;
+            if (code >= 10 && code <= 19)
+                return "1234567890"[code - 10];
+            const punctuation = {20: "minus", 21: "equal", 34: "bracketleft", 35: "bracketright",
+                                 47: "semicolon", 48: "apostrophe", 49: "grave", 51: "backslash",
+                                 59: "comma", 60: "period", 61: "slash"};
+            if (punctuation[code] !== undefined)
+                return punctuation[code];
+        }
         if (k >= Qt.Key_A && k <= Qt.Key_Z)
             return String.fromCharCode(k);
         if (k >= Qt.Key_0 && k <= Qt.Key_9)
@@ -419,6 +434,7 @@ Item {
     function cancelEdit() {
         editIndex = -1;
         capturing = false;
+        confirmingDelete = false;
     }
 
     function saveEdit() {
@@ -440,7 +456,7 @@ Item {
         }
         let clash = isWorkspace ? null : conflictFor(d.keys, editIndex);
         if (clash) {
-            setStatus(window.tr("conflict") + ": " + clash.name, true);
+            setStatus(window.tr("conflict") + ": " + titleFor(clash), true);
             return;
         }
 
@@ -453,9 +469,11 @@ Item {
     }
 
     function removeBind(index) {
+        if (!confirmingDelete || index < 0 || index !== editIndex) return;
+        confirmingDelete = false;
         let list = binds.slice();
         let removed = list.splice(index, 1)[0];
-        persist(list, window.tr("deleted") + ": " + removed.name, index);
+        persist(list, window.tr("deleted") + ": " + titleFor(removed), index);
     }
 
     property int category: -1
@@ -504,7 +522,8 @@ Item {
         sequence: "Escape"
         onActivated: {
             if (window.pending) return;
-            if (window.capturing) window.capturing = false;
+            if (window.confirmingDelete) window.confirmingDelete = false;
+            else if (window.capturing) window.capturing = false;
             else if (window.editIndex !== -1) window.cancelEdit();
             else if (window.search !== "") window.chooseCategory(-1);
             else window.startExit(() => window.dismiss());
@@ -903,9 +922,15 @@ Item {
             readonly property bool isExec: window.draft.type === "exec"
             readonly property var clash: window.draftKeys !== "" && window.draft.type !== "workspace_goto" && window.draft.type !== "workspace_move" ? window.conflictFor(window.draftKeys, window.editIndex) : null
 
+            function startCapture() {
+                window.capturing = true;
+                capture.forceActiveFocus();
+            }
+
             RowLayout {
                 Layout.fillWidth: true
                 spacing: window.s(10)
+                enabled: !window.confirmingDelete
 
                 Text {
                     text: window.tr("label")
@@ -915,10 +940,11 @@ Item {
                     Layout.preferredWidth: window.s(76)
                 }
                 KeyInput {
+                    objectName: "shortcutName"
                     Layout.fillWidth: true
                     Layout.preferredHeight: window.s(32)
                     Layout.minimumWidth: window.s(50)
-                    text: window.draft.name || ""
+                    text: window.titleFor(window.draft) || ""
                     onTextEdited: t => window.draft.name = t
                 }
                 PluginDropdown {
@@ -939,6 +965,7 @@ Item {
             RowLayout {
                 Layout.fillWidth: true
                 spacing: window.s(10)
+                enabled: !window.confirmingDelete
 
                 Text {
                     text: window.tr("keys")
@@ -966,22 +993,34 @@ Item {
                     textColor: window.capturing ? window.theme.base : window.theme.text
                     implicitHeight: window.s(32)
                     onClicked: {
-                        window.capturing = !window.capturing;
-                        if (window.capturing)
-                            capture.forceActiveFocus();
-                        else
+                        if (window.capturing) {
+                            window.capturing = false;
                             window.forceActiveFocus();
+                        } else {
+                            ed.startCapture();
+                        }
                     }
                 }
             }
 
-            Text {
+            RowLayout {
                 Layout.fillWidth: true
                 visible: ed.clash !== null
-                text: ed.clash ? window.tr("taken") + ": " + ed.clash.name : ""
-                color: window.theme.red
-                font.family: window.theme.fontFamily
-                font.pixelSize: window.s(12)
+                enabled: !window.confirmingDelete
+                LabelText {
+                    Layout.fillWidth: true
+                    text: ed.clash ? window.tr("taken") + ": " + window.titleFor(ed.clash) : ""
+                    color: window.theme.red
+                    font.pixelSize: window.s(12)
+                }
+                KeyButton {
+                    objectName: "recordDifferentShortcut"
+                    buttonText: window.tr("recordDifferent")
+                    implicitHeight: window.s(32)
+                    accentColor: window.theme.surface2
+                    enabled: !window.capturing
+                    onClicked: ed.startCapture()
+                }
             }
 
             Text {
@@ -1020,6 +1059,7 @@ Item {
                 Layout.fillWidth: true
                 visible: ed.isExec
                 spacing: window.s(10)
+                enabled: !window.confirmingDelete
 
                 Text {
                     text: window.tr("command")
@@ -1049,15 +1089,21 @@ Item {
             RowLayout {
                 Layout.fillWidth: true
                 spacing: window.s(10)
+                visible: !window.confirmingDelete
 
                 KeyButton {
+                    objectName: "requestShortcutDelete"
                     buttonText: window.tr("delete")
                     buttonIcon: "󰆴"
                     visible: window.editIndex >= 0
                     accentColor: window.theme.surface2
                     textColor: window.theme.red
                     implicitHeight: window.s(32)
-                    onClicked: window.removeBind(window.editIndex)
+                    onClicked: {
+                        window.capturing = false;
+                        window.confirmingDelete = true;
+                        window.forceActiveFocus();
+                    }
                 }
                 Item {
                     Layout.fillWidth: true
@@ -1075,6 +1121,33 @@ Item {
                     textColor: window.theme.base
                     implicitHeight: window.s(32)
                     onClicked: window.saveEdit()
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: window.s(10)
+                visible: window.confirmingDelete
+
+                LabelText {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    text: window.tr("confirmDelete")
+                }
+                KeyButton {
+                    objectName: "cancelShortcutDelete"
+                    buttonText: window.tr("cancel")
+                    accentColor: window.theme.surface2
+                    implicitHeight: window.s(32)
+                    onClicked: window.confirmingDelete = false
+                }
+                KeyButton {
+                    objectName: "confirmShortcutDelete"
+                    buttonText: window.tr("delete")
+                    accentColor: window.theme.surface2
+                    textColor: window.theme.red
+                    implicitHeight: window.s(32)
+                    onClicked: window.removeBind(window.editIndex)
                 }
             }
         }

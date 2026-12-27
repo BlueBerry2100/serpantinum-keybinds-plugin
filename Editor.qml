@@ -5,7 +5,8 @@ import qs.sdk
 
 PluginWindow {
     id: host
-    WlrLayershell.keyboardFocus: host.plugin && host.plugin.compositor && host.plugin.compositor.name === "mango"
+    readonly property string compositorName: host.plugin && host.plugin.compositor ? host.plugin.compositor.name : ""
+    WlrLayershell.keyboardFocus: compositorName === "mango" || compositorName === "sway"
         ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.OnDemand
     layer: "overlay"
     anchors { left: true; right: true; top: true; bottom: true }

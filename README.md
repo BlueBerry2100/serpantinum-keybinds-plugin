@@ -8,7 +8,7 @@ Find a shortcut by name, key combination or command. Click a row to change it, o
 
 ## Get started
 
-Use Serpantinum 2.8 or later with SDK 1 and a supported shortcut file. The native file adapters require Python 3.11 or later and libxkbcommon. The Hyprland JSON adapter uses Quickshell directly.
+Use Serpantinum 2.8 or later with SDK 1 and a supported shortcut file. The native file adapters require Python 3.11 or later and use libxkbcommon for extra key-name validation when it is available. The Hyprland JSON adapter uses Quickshell directly.
 
 For a local checkout, run this in the folder containing the manifest.
 
@@ -25,6 +25,7 @@ You can also open **Keyboard shortcuts** from the Serpantinum menu. Select **Bin
 - **Ctrl + F** searches all groups. Try typing `super+k`.
 - Click a category to filter the list or a section heading to collapse it. **Add** uses the selected category.
 - Click a row to edit it. If the compositor intercepts a key, enter its name manually. Built-in actions retain their original commands.
+- Click **Delete** and confirm to remove a shortcut.
 - **Esc** cancels capture, cancels editing, clears search or closes the panel. Drag the title to move it.
 
 The UI follows the shell language. English, Russian, Ukrainian, German, French and Spanish are included. User-defined names stay in their original language.
@@ -41,7 +42,7 @@ Paths are relative to `$XDG_CONFIG_HOME`, normally `~/.config`. The main composi
 | Mango | `mango/config/keybinds.conf` | `mmsg dispatch reload_config` |
 | Umbriel | `umbriel/config/keybinds.toml` | Automatic |
 
-For Sway, check that the include path matches the directory on disk. Niri commands use separate arguments to `spawn`. Use a separate script for complex commands. Native adapters reject symlinked binding files.
+For Sway, check that the include path matches the directory on disk. Put commands with commas or semicolons in a script before binding them in Sway. Niri uses `spawn` for simple argument lists and `spawn-sh` for shell syntax such as pipes and substitutions. Edit the target directly if the native binding file is a symlink.
 
 ## Permissions and recovery
 
@@ -52,6 +53,15 @@ The plugin does not use the network or collect analytics. Command text may appea
 Before the first edit, back up your configuration. For native files, the previous version is kept alongside the file with a `.blueberry.bak` suffix. The JSON adapter writes atomically without creating a backup. If the file changes externally, reopen the editor before retrying. To undo a native change, close the editor, restore the backup and reload the compositor.
 
 Remove the editor shortcut before uninstalling. To disconnect a local checkout, run `serpantinum plugin unlink blueberry.keybinds`.
+
+## Regression checks
+
+```sh
+python3 -B -m unittest discover -s tests -v
+bash tests/run_editor_smoke.sh /path/to/serpantinum/src/quickshell
+```
+
+The Python tests use temporary configs for all five native formats. The Quickshell smoke test uses the supplied Serpantinum SDK offscreen and checks shortcut capture, display names and delete confirmation.
 
 ## License
 

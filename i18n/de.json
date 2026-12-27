@@ -62,5 +62,21 @@
   "all": "Alle Kürzel",
   "find": "Nach Name, Tasten oder Befehl suchen",
   "empty": "Keine Treffer",
-  "total": "Gesamt"
+  "total": "Gesamt",
+  "confirmDelete": "Dieses Tastenkürzel löschen?",
+  "swaySeparator": "Sway verwendet Kommas und Semikolons als Befehlstrenner. Lege den Befehl in einem Skript ab und belege das Skript mit dem Kürzel.",
+  "linked": "Die Datei mit den Tastenkürzeln ist ein symbolischer Link. Bearbeite die Zieldatei direkt.",
+  "closeWindow": "Fenster schließen",
+  "floating": "Schwebemodus umschalten",
+  "maximize": "Fenster maximieren",
+  "fullscreen": "Vollbild umschalten",
+  "focusWindow": "Fokus wechseln",
+  "moveWindow": "Fenster oder Spalte verschieben",
+  "resizeWindow": "Größe des Fensters oder der Spalte ändern",
+  "switchWorkspace": "Arbeitsfläche wechseln",
+  "moveToWorkspace": "Auf eine Arbeitsfläche verschieben",
+  "scratchpad": "Scratchpad umschalten",
+  "overview": "Übersicht umschalten",
+  "recordDifferent": "Anderes Tastenkürzel aufnehmen",
+  "uneditableShortcut": "Belegung in der Konfigurationsdatei"
 }

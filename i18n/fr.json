@@ -62,5 +62,21 @@
   "all": "Tous les raccourcis",
   "find": "Rechercher un nom, des touches ou une commande",
   "empty": "Aucun résultat",
-  "total": "Total"
+  "total": "Total",
+  "confirmDelete": "Supprimer ce raccourci ?",
+  "swaySeparator": "Sway utilise les virgules et les points-virgules pour séparer les commandes. Placez la commande dans un script et associez le raccourci à ce script.",
+  "linked": "Le fichier des raccourcis est un lien symbolique. Modifiez directement le fichier cible.",
+  "closeWindow": "Fermer la fenêtre",
+  "floating": "Basculer le mode flottant",
+  "maximize": "Agrandir la fenêtre",
+  "fullscreen": "Basculer le plein écran",
+  "focusWindow": "Changer le focus",
+  "moveWindow": "Déplacer la fenêtre ou la colonne",
+  "resizeWindow": "Redimensionner la fenêtre ou la colonne",
+  "switchWorkspace": "Changer d’espace de travail",
+  "moveToWorkspace": "Déplacer vers un espace de travail",
+  "scratchpad": "Afficher ou masquer les fenêtres mises de côté",
+  "overview": "Basculer la vue d’ensemble",
+  "recordDifferent": "Enregistrer un autre raccourci",
+  "uneditableShortcut": "Raccourci dans le fichier de configuration"
 }

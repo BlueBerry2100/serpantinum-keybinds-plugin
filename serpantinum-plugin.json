@@ -2,7 +2,7 @@
   "schema": 1,
   "id": "blueberry.keybinds",
   "name": "@title",
-  "version": "2.2.1",
+  "version": "2.2.2",
   "api": 1,
   "permissions": [
     "exec",

@@ -62,5 +62,21 @@
   "all": "All shortcuts",
   "find": "Search by name, keys or command",
   "empty": "No matching shortcuts",
-  "total": "Total"
+  "total": "Total",
+  "confirmDelete": "Delete this shortcut?",
+  "swaySeparator": "Sway treats commas and semicolons as command separators. Put the command in a script and bind the script.",
+  "linked": "The shortcut file is a symbolic link. Edit the target file directly.",
+  "closeWindow": "Close window",
+  "floating": "Toggle floating",
+  "maximize": "Maximize window",
+  "fullscreen": "Toggle fullscreen",
+  "focusWindow": "Change focus",
+  "moveWindow": "Move window or column",
+  "resizeWindow": "Resize window or column",
+  "switchWorkspace": "Switch workspace",
+  "moveToWorkspace": "Move to workspace",
+  "scratchpad": "Toggle scratchpad",
+  "overview": "Toggle overview",
+  "recordDifferent": "Record a different shortcut",
+  "uneditableShortcut": "Binding in the config file"
 }

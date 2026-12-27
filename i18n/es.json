@@ -62,5 +62,21 @@
   "all": "Todos los atajos",
   "find": "Buscar por nombre, teclas o comando",
   "empty": "Sin resultados",
-  "total": "Total"
+  "total": "Total",
+  "confirmDelete": "¿Eliminar este atajo?",
+  "swaySeparator": "Sway usa las comas y los puntos y coma para separar comandos. Pon el comando en un script y asígnale el atajo.",
+  "linked": "El archivo de atajos es un enlace simbólico. Edita directamente el archivo de destino.",
+  "closeWindow": "Cerrar ventana",
+  "floating": "Alternar modo flotante",
+  "maximize": "Maximizar ventana",
+  "fullscreen": "Alternar pantalla completa",
+  "focusWindow": "Cambiar el foco",
+  "moveWindow": "Mover ventana o columna",
+  "resizeWindow": "Cambiar el tamaño de la ventana o columna",
+  "switchWorkspace": "Cambiar de espacio de trabajo",
+  "moveToWorkspace": "Mover al espacio de trabajo",
+  "scratchpad": "Mostrar u ocultar ventanas guardadas",
+  "overview": "Alternar vista general",
+  "recordDifferent": "Grabar otro atajo",
+  "uneditableShortcut": "Atajo en el archivo de configuración"
 }
