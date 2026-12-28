@@ -78,5 +78,22 @@
   "scratchpad": "Toggle scratchpad",
   "overview": "Toggle overview",
   "recordDifferent": "Record a different shortcut",
-  "uneditableShortcut": "Binding in the config file"
+  "uneditableShortcut": "Binding in the config file",
+  "pluginActions": "Plugins",
+  "findPluginAction": "Find plugin actions",
+  "showAvailableActions": "Available",
+  "showHiddenActions": "Hidden",
+  "refreshActions": "Refresh",
+  "scanningActions": "Looking for plugin actions…",
+  "actionScanFailed": "Could not read the actions from Serpantinum.",
+  "noHiddenActions": "No hidden actions",
+  "noPluginActions": "No actions from loaded plugins",
+  "editShortcut": "Edit shortcut",
+  "assignShortcut": "Assign shortcut",
+  "restoreAction": "Restore",
+  "hideAction": "Hide",
+  "pluginWindow": "Window",
+  "pluginPopup": "Popup",
+  "pluginSurfaceListFailed": "Could not read plugin windows and popups. Showing IPC methods only.",
+  "keyLayoutUnavailable": "Could not identify this key in the current layout. Enter its XKB name manually."
 }

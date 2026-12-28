@@ -78,5 +78,22 @@
   "scratchpad": "Показать или скрыть скрытые окна",
   "overview": "Переключить обзор",
   "recordDifferent": "Записать другое сочетание",
-  "uneditableShortcut": "Привязка в файле конфигурации"
+  "uneditableShortcut": "Привязка в файле конфигурации",
+  "pluginActions": "Плагины",
+  "findPluginAction": "Найти действие плагина",
+  "showAvailableActions": "Доступные",
+  "showHiddenActions": "Скрытые",
+  "refreshActions": "Обновить",
+  "scanningActions": "Поиск действий плагинов…",
+  "actionScanFailed": "Не удалось получить действия из Serpantinum.",
+  "noHiddenActions": "Нет скрытых действий",
+  "noPluginActions": "У загруженных плагинов нет доступных действий",
+  "editShortcut": "Изменить сочетание",
+  "assignShortcut": "Назначить сочетание",
+  "restoreAction": "Вернуть",
+  "hideAction": "Скрыть",
+  "pluginWindow": "Окно",
+  "pluginPopup": "Панель",
+  "pluginSurfaceListFailed": "Не удалось получить окна и панели плагинов. Показаны только методы IPC.",
+  "keyLayoutUnavailable": "Не удалось определить клавишу по текущей раскладке. Введите её имя XKB вручную."
 }

@@ -9,6 +9,7 @@ import unittest
 from unittest.mock import patch
 
 import bindings
+from keymap import key_name
 
 
 SHORTCUT = dict(name="Run test", keys="SUPER + SHIFT + 1", group=0, type="exec", cmd="echo test")
@@ -157,10 +158,11 @@ class BindingTests(unittest.TestCase):
         self.assertEqual(path.read_bytes(), before)
 
     def test_duplicate_shortcuts_are_rejected_including_workspace_digits(self):
-        sway = bindings.Config("sway", CASES["sway"][0])
+        sway = bindings.Config("sway", CASES["sway"][0], {"$mod": "SUPER"})
         hyprland = bindings.Config(
             "hyprland",
             'hl.bind(mainMod .. " + SHIFT + " .. key, hl.dsp.exec_cmd("workspace " .. ws .. " move"))\n',
+            {"MAINMOD": "SUPER"},
         )
         for cfg, keys in ((sway, "SUPER + RETURN"), (hyprland, SHORTCUT["keys"])):
             with self.subTest(wm=cfg.wm, keys=keys):
@@ -171,11 +173,48 @@ class BindingTests(unittest.TestCase):
         path = self.config_file("niri", "".join(CASES["niri"]))
         original = path.read_bytes()
         current = self.cli("niri")
-        self.assertEqual(current["reserved"], ["SUPER + M"])
+        self.assertEqual(current["reserved"], ["Mod + M"])
         self.assertEqual(self.cli("niri", dict(
-            version=current["version"], index=-2, item=dict(SHORTCUT, keys="SUPER + M")
+            version=current["version"], index=-2, item=dict(SHORTCUT, keys="Mod + M")
         )), {"error": "conflict"})
         self.assertEqual(path.read_bytes(), original)
+
+    def test_sway_custom_modifier_does_not_replace_physical_super(self):
+        config = self.config_file("sway", "set $leader Mod1\n" + CASES["sway"][0].replace("$mod", "$leader"))
+        current = self.cli("sway")
+        self.assertEqual(current["modifiers"], {"$leader": "ALT"})
+        self.assertEqual(current["binds"][0]["keys"], "$leader + Return")
+        self.assertEqual(self.cli("sway", dict(
+            version=current["version"], index=-2, item=dict(SHORTCUT, keys="ALT + Return")
+        )), {"error": "conflict"})
+        with patch.object(bindings.subprocess, "run", return_value=subprocess.CompletedProcess([], 0)):
+            bindings.main("sway", dict(
+                version=current["version"], index=-2, item=dict(SHORTCUT, keys="SUPER + Return"),
+            ))
+        self.assertIn("bindsym Mod4+Return exec echo test", config.read_text())
+        self.assertIn("bindsym $leader+Return exec kitty", config.read_text())
+
+    def test_hyprland_workspace_modifier_can_be_changed_to_a_literal(self):
+        cfg = bindings.Config(
+            "hyprland",
+            '  hl.bind(mainMod .. " + SHIFT + " .. key, hl.dsp.exec_cmd("workspace " .. ws .. " move"))\n',
+        )
+        updated = cfg.change(0, dict(cfg.items[0], keys="ALT + SHIFT"))
+        self.assertIn('hl.bind("SHIFT + ALT + " .. key,', updated.text)
+        self.assertNotIn("mainMod", updated.text)
+
+    def test_key_name_uses_the_layout_instead_of_qwerty_positions(self):
+        try:
+            bindings.ctypes.CDLL("libxkbcommon.so.0")
+        except OSError:
+            self.skipTest("libxkbcommon is not available")
+        for layout, code, char, expected in (
+            ("us", 10, "!", "1"),
+            ("fr", 10, "1", "ampersand"),
+            ("us,ru", 24, "Й", "Cyrillic_shorti"),
+        ):
+            with self.subTest(layout=layout):
+                self.assertEqual(key_name(code, char, {"layout": layout}), expected)
 
     def test_niri_inserts_after_comment_before_closing_brace(self):
         for ending in ("    /* comment\n    */ ", "    /* comment */ "):

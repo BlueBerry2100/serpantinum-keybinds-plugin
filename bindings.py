@@ -12,15 +12,15 @@ import sys
 import tempfile
 import tomllib
 
-TOGGLE = "serpantinum plugin ipc blueberry.keybinds toggleEditor"
 FILES = {"niri": "niri/config/keybinds.kdl", "sway": "sway/config/keybinds",
          "mango": "mango/config/keybinds.conf", "umbriel": "umbriel/config/keybinds.toml",
          "hyprland": "hypr/config/keybinds.lua"}
 RELOAD = {"sway": ["swaymsg", "reload"], "mango": ["mmsg", "dispatch", "reload_config"],
           "hyprland": ["hyprctl", "reload"]}
 MODS = {"SUPER": "Super", "SHIFT": "Shift", "CTRL": "Ctrl", "ALT": "Alt"}
-ALIASES = {"$MOD": "SUPER", "MOD": "SUPER", "MOD4": "SUPER", "WIN": "SUPER",
-           "META": "SUPER", "CONTROL": "CTRL", "MOD1": "ALT"}
+ALIASES = {"MOD4": "SUPER", "WIN": "SUPER", "META": "SUPER", "CONTROL": "CTRL", "MOD1": "ALT"}
+SYMBOLIC_MOD = {"sway": "$mod", "niri": "Mod", "umbriel": "Mod", "hyprland": "mainMod"}
+SWAY_VAR = re.compile(r'\$[a-zA-Z_][a-zA-Z0-9_]*')
 SYMS = "Return Tab BackSpace Delete Home End Left Right Down Up Insert Print Prior Next Escape Menu".split()
 SYMS += "space minus equal comma period slash semicolon apostrophe backslash bracketleft bracketright grave".split()
 SYMS += "XF86MonBrightnessDown XF86MonBrightnessUp XF86AudioPlay XF86AudioPause XF86AudioNext XF86AudioPrev XF86AudioMute XF86AudioMicMute XF86AudioLowerVolume XF86AudioRaiseVolume XF86PowerOff".split()
@@ -61,16 +61,26 @@ def check(ok, error="format"):
 def quote(s):
     return json.dumps(s, ensure_ascii=False)
 
-def combo(s):
+def combo(s, wm=None):
     parts = [x.strip() for x in s.split("+")]
-    mods = [ALIASES.get(x.upper(), x.upper()) for x in parts[:-1]]
+    symbolic = SYMBOLIC_MOD.get(wm)
+    names = {**ALIASES, **({symbolic.upper(): symbolic} if symbolic else {})}
+    modifiers = parts[:-1]
+    sway_names = sorted({x for x in modifiers if wm == "sway" and SWAY_VAR.fullmatch(x)})
+    mods = [x if x in sway_names else names.get(x.upper(), x.upper()) for x in modifiers]
     key = parts[-1]
-    check(all(x in MODS for x in mods) and len(set(mods)) == len(mods)
+    order = sway_names + (["MOD2", "MOD3", "MOD5"] if wm == "sway" else [symbolic] if symbolic else []) + list(MODS)
+    check(all(x in order for x in mods) and len(set(mods)) == len(mods)
           and re.fullmatch(r'[a-zA-Z0-9_]+', key) and key.upper() not in MODS, "invalid")
-    return " + ".join([m for m in MODS if m in mods] + [key])
+    return " + ".join([m for m in order if m in mods] + [key])
+
+def hypr_key(parts):
+    if parts[0] == "mainMod":
+        return "mainMod .. " + quote(" + " + " + ".join(parts[1:]))
+    return quote(" + ".join(parts))
 
 def render_key(wm, keys):
-    parts = combo(keys).split(" + ")
+    parts = combo(keys, wm).split(" + ")
     key = parts.pop()
     try:
         xkb = ctypes.CDLL("libxkbcommon.so.0")
@@ -83,9 +93,9 @@ def render_key(wm, keys):
     if wm == "mango":
         return ("+".join(parts) or "NONE") + "," + key
     if wm == "hyprland":
-        return quote(" + ".join(parts + [key]))
-    names = dict(MODS, SUPER={"sway": "$mod", "umbriel": "Mod", "niri": "Super"}[wm])
-    return "+".join([names[m] for m in parts] + [key])
+        return hypr_key(parts + [key])
+    names = dict(MODS, SUPER="Mod4") if wm == "sway" else MODS
+    return "+".join([names.get(m, m) for m in parts] + [key])
 
 def group(action):
     if "workspace" in action: return 3
@@ -144,9 +154,9 @@ def parse_line(wm, line):
             command = json.loads(action[action.index("(")+1:-1])
     key = m[1]
     if wm == "mango": key = re.sub("^NONE,", "", key).replace(",", "+")
-    if wm == "hyprland": key = re.sub(r'^mainMod\s*\.\.\s*', "SUPER", key).replace('"', '')
+    if wm == "hyprland": key = re.sub(r'^mainMod\s*\.\.\s*', "mainMod", key).replace('"', '')
     name = command or action
-    item = dict(name=name, keys=combo(key), group=group(command) if command else 2,
+    item = dict(name=name, keys=combo(key, wm), group=group(command) if command else 2,
                 type="exec" if command else "dispatch", cmd=command or "")
     if not command and (label := builtin_label(action)):
         item["label"] = label
@@ -210,8 +220,9 @@ def new_line(wm, item):
             "umbriel": f'"{k}" = {{ action = {a}, repeat = false }}'}[wm]
 
 class Config:
-    def __init__(self, wm, text):
+    def __init__(self, wm, text, modifiers=None):
         self.wm, self.text = wm, text
+        self.modifiers = modifiers or {}
         self.version = hashlib.sha256(text.encode()).hexdigest()
         self.nl = "\r\n" if "\r\n" in text else "\n"
         self.lines = text.splitlines(keepends=True)
@@ -257,11 +268,12 @@ class Config:
                 continue
             try:
                 if wm == "hyprland" and (match := re.match(
-                    r'\s*hl\.bind\((mainMod \.\. "([^"]*)") \.\. key,', line
+                    r'\s*hl\.bind\(((?:mainMod\s*\.\.\s*)?'+Q+r')\s*\.\.\s*key,', line
                 )):
                     kind = "workspace_move" if " move" in s else "workspace_goto"
                     label = "moveToWorkspace" if kind == "workspace_move" else "switchWorkspace"
-                    item = dict(group=3, keys=("SUPER"+match[2]).rstrip(" +"), name=kind, type=kind, label=label)
+                    keys = re.sub(r'^mainMod\s*\.\.\s*', "mainMod", match[1]).replace('"', '').rstrip(" +")
+                    item = dict(group=3, keys=keys, name=kind, type=kind, label=label)
                 else:
                     item, _ = parse_line(wm, line)
             except ValueError:
@@ -288,7 +300,7 @@ class Config:
         header = re.match(r'\s*("[a-zA-Z0-9_+ \t]+"|[a-zA-Z0-9_+]+)(?=\s|\{)', line)
         if header:
             try:
-                key = combo(header[1].strip('"'))
+                key = combo(header[1].strip('"'), self.wm)
             except ValueError:
                 return
             self.reserved.append(key)
@@ -309,14 +321,17 @@ class Config:
         if item:
             check(item["name"].strip() and item["group"] in range(8), "invalid")
             workspace = item["type"].startswith("workspace_")
-            key = combo(item["keys"]+(" + 1" if workspace else ""))
-            check(key.upper() not in map(str.upper, self.reserved), "conflict")
+            key = combo(item["keys"]+(" + 1" if workspace else ""), wm)
+            def physical(keys):
+                *mods, symbol = (part.strip() for part in keys.split("+"))
+                return frozenset(self.modifiers.get(mod, self.modifiers.get(mod.upper(), mod)) for mod in mods), symbol.upper()
+            wanted = {physical(key[:-1] + str(n)) for n in range(10)} if workspace else {physical(key)}
+            check(wanted.isdisjoint(map(physical, self.reserved)), "conflict")
             for j,b in enumerate(self.items):
                 if j == idx: continue
                 occupied = [b["keys"]]
                 if b["type"].startswith("workspace_"): occupied = [b["keys"]+" + "+str(n) for n in range(10)]
-                wanted = [key] if not workspace else [key[:-1]+str(n) for n in range(10)]
-                check(not set(map(str.upper,occupied)).intersection(map(str.upper,wanted)), "conflict")
+                check(wanted.isdisjoint(map(physical, occupied)), "conflict")
             if not old or start != first or any(old[k]!=item[k] for k in ("name","group")):
                 new.append(self.prefix + quote(dict(name=item["name"],group=item["group"])) + self.nl)
             if not old: new.append(new_line(wm,item)+self.nl)
@@ -325,10 +340,9 @@ class Config:
                 for pos in range(first,stop):
                     line = lines[pos].rstrip("\r\n")
                     if workspace:
-                        line = re.sub(r'(?<=hl.bind\().+?(?= \.\. key,)',lambda _:quote(key[:-1]),line,count=1)
-                        if not line.strip().startswith('hl.bind(mainMod'):
-                            check(key.startswith("SUPER + "), "invalid")
-                            line = line.replace(quote(key[:-1]), 'mainMod .. '+quote(key[5:-1]),1)
+                        if old["keys"] != item["keys"]:
+                            prefix = hypr_key(key.split(" + ")[:-1] + [""])
+                            line = re.sub(r'(?<=hl.bind\().+?(?=\s*\.\.\s*key,)', lambda _: prefix, line, count=1)
                     else:
                         _, m = parse_line(wm,line)
                         if old.get("cmd") != item.get("cmd") and old["type"]=="exec":
@@ -346,7 +360,7 @@ class Config:
                 stop += 1
         if new and start and not lines[start-1].endswith("\n"): new.insert(0,self.nl)
         lines[start:stop] = new
-        result = Config(wm,"".join(lines))
+        result = Config(wm, "".join(lines), self.modifiers)
         check(len(result.items)==len(self.items)+(idx==-2)-(item is None))
         return result
 
@@ -363,6 +377,67 @@ def write(path, data, mode=None):
         finally:
             temporary.unlink(missing_ok=True)
 
+def read_optional(path):
+    try:
+        return path.read_text()
+    except (OSError, UnicodeError):
+        return ""
+
+def modifier_aliases(wm, root, text):
+    """Resolve literal aliases for conflict checks while keeping their spelling on disk."""
+    candidates = []
+    if wm == "sway":
+        source = read_optional(root / "sway/config") + "\n" + text
+        if os.getenv("SWAYSOCK"):
+            try:
+                running = json.loads(subprocess.check_output(
+                    ["swaymsg", "-rt", "get_config"], stderr=subprocess.DEVNULL, timeout=0.6
+                ))
+                if isinstance(running, dict) and isinstance(running.get("config"), str):
+                    source = running["config"] + "\n" + text
+            except (OSError, ValueError, subprocess.SubprocessError):
+                pass
+        variables = {}
+        for name, value in re.findall(
+            r'^[ \t]*set[ \t]+(\$[a-zA-Z_][a-zA-Z0-9_]*)[ \t]+["\']?([\w]+)["\']?[ \t]*(?:#.*)?$',
+            source, re.M,
+        ):
+            variables.setdefault(name, set()).add(ALIASES.get(value.upper(), value.upper()))
+        return {name: values.pop() for name, values in variables.items()
+                if len(values) == 1 and values <= MODS.keys() | {"MOD2", "MOD3", "MOD5"}}
+    elif wm == "hyprland":
+        source = read_optional(root / "hypr/config/variables.lua") + "\n" + text
+        candidates = re.findall(r'^[ \t]*(?:local\s+|_G\.)?mainMod\s*=\s*["\']([\w]+)["\'][ \t]*(?:--.*)?$', source, re.M)
+    elif wm == "niri":
+        source = read_optional(root / "niri/config.kdl") + "\n" + read_optional(root / "niri/config/input.kdl")
+        # A matching pair of explicit settings works even without a session.
+        native = re.findall(r'^[ \t]*mod-key[ \t]+"(\w+)"', source, re.M)
+        nested_values = re.findall(r'^[ \t]*mod-key-nested[ \t]+"(\w+)"', source, re.M)
+        if native and nested_values:
+            candidates = native + nested_values
+        if os.getenv("NIRI_SOCKET"):
+            try:
+                outputs = json.loads(subprocess.check_output(
+                    ["niri", "msg", "--json", "outputs"], stderr=subprocess.DEVNULL, timeout=0.6
+                ))
+                if isinstance(outputs, dict) and outputs:
+                    nested = "winit" in outputs
+                    candidates = (nested_values or ["Alt"]) if nested else (native or ["Super"])
+            except (OSError, ValueError, subprocess.SubprocessError):
+                pass
+    elif wm == "umbriel":
+        try:
+            general = tomllib.loads(read_optional(root / "umbriel/config.toml")).get("general", {})
+            value = general.get("mod_key") if isinstance(general, dict) else None
+            if isinstance(value, str):
+                candidates = [value]
+        except ValueError:
+            pass
+    names = {ALIASES.get(name.upper(), name.upper()) for name in candidates}
+    if len(names) == 1 and names <= MODS.keys():
+        return {SYMBOLIC_MOD[wm].upper(): names.pop()}
+    return {}
+
 def main(wm, request):
     root = Path(os.getenv("XDG_CONFIG_HOME") or Path.home()/".config")
     path = root / FILES[wm]
@@ -373,7 +448,8 @@ def main(wm, request):
     if wm=="hyprland": check("keybinds.json" not in path.read_text(),"missing")
     if wm=="niri" and os.getenv("NIRI_CONFIG"):
         check(Path(os.environ["NIRI_CONFIG"]).resolve()==(root/"niri/config.kdl").resolve(), "format")
-    cfg = Config(wm,path.read_bytes().decode())
+    text = path.read_bytes().decode()
+    cfg = Config(wm, text, modifier_aliases(wm, root, text))
     error = ""
     if request:
         check(request["version"]==cfg.version,"changed")
@@ -392,7 +468,7 @@ def main(wm, request):
                     error="reload"
         except (OSError,subprocess.TimeoutExpired): error="reload"
         cfg=updated
-    return dict(binds=cfg.items, reserved=cfg.reserved, version=cfg.version, error=error)
+    return dict(binds=cfg.items, reserved=cfg.reserved, modifiers=cfg.modifiers, version=cfg.version, error=error)
 
 if __name__=="__main__":
     try: print(json.dumps(main(sys.argv[1],json.loads(sys.argv[2])),ensure_ascii=False))

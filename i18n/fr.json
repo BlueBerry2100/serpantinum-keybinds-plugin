@@ -78,5 +78,22 @@
   "scratchpad": "Afficher ou masquer les fenêtres mises de côté",
   "overview": "Basculer la vue d’ensemble",
   "recordDifferent": "Enregistrer un autre raccourci",
-  "uneditableShortcut": "Raccourci dans le fichier de configuration"
+  "uneditableShortcut": "Raccourci dans le fichier de configuration",
+  "pluginActions": "Extensions",
+  "findPluginAction": "Rechercher une action",
+  "showAvailableActions": "Disponibles",
+  "showHiddenActions": "Masquées",
+  "refreshActions": "Actualiser",
+  "scanningActions": "Recherche des actions des extensions…",
+  "actionScanFailed": "Impossible de lire les actions de Serpantinum.",
+  "noHiddenActions": "Aucune action masquée",
+  "noPluginActions": "Aucune action des extensions chargées",
+  "editShortcut": "Modifier le raccourci",
+  "assignShortcut": "Assigner un raccourci",
+  "restoreAction": "Afficher",
+  "hideAction": "Masquer",
+  "pluginWindow": "Fenêtre",
+  "pluginPopup": "Fenêtre contextuelle",
+  "pluginSurfaceListFailed": "Impossible de lire les fenêtres et les panneaux des extensions. Seules les méthodes IPC sont affichées.",
+  "keyLayoutUnavailable": "Cette touche n’a pas pu être identifiée dans la disposition actuelle. Saisissez son nom XKB."
 }

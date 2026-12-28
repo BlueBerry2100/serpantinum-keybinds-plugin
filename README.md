@@ -30,6 +30,8 @@ You can also open **Keyboard shortcuts** from the Serpantinum menu. Select **Bin
 
 The UI follows the shell language. English, Russian, Ukrainian, German, French and Spanish are included. User-defined names stay in their original language.
 
+In **Plugins**, choose a window, popup or public IPC method from a loaded plugin and select **Assign shortcut**. The editor lists windows intended to be opened on demand and skips windows that start with the shell, such as status overlays. The editor fills in the command. Add any arguments an IPC method needs in **Command**, then record or type a combination and save. Use **Hide** to remove an action from the list and **Hidden** to restore it. Hiding an action keeps its assigned shortcut.
+
 ## Supported files
 
 Paths are relative to `$XDG_CONFIG_HOME`, normally `~/.config`. The main compositor configuration must include the file. The editor targets the split, single-line bindings shipped with Serpantinum. It cannot discover conflicts in other files or parse arbitrary scripts, custom macros or multiline bindings.
@@ -43,6 +45,8 @@ Paths are relative to `$XDG_CONFIG_HOME`, normally `~/.config`. The main composi
 | Umbriel | `umbriel/config/keybinds.toml` | Automatic |
 
 For Sway, check that the include path matches the directory on disk. Put commands with commas or semicolons in a script before binding them in Sway. Niri uses `spawn` for simple argument lists and `spawn-sh` for shell syntax such as pipes and substitutions. Edit the target directly if the native binding file is a symlink.
+
+Recorded modifiers are saved literally. Existing aliases such as `$mod` and `Mod` keep their spelling and are included in conflict checks when their values can be determined from the compositor settings. For layout-dependent keys, capture looks up the base symbol in the current XKB keymap. If capture cannot identify it, you can enter its XKB name manually.
 
 ## Permissions and recovery
 

@@ -78,5 +78,22 @@
   "scratchpad": "Scratchpad umschalten",
   "overview": "Übersicht umschalten",
   "recordDifferent": "Anderes Tastenkürzel aufnehmen",
-  "uneditableShortcut": "Belegung in der Konfigurationsdatei"
+  "uneditableShortcut": "Belegung in der Konfigurationsdatei",
+  "pluginActions": "Plugins",
+  "findPluginAction": "Plugin-Aktionen suchen",
+  "showAvailableActions": "Verfügbar",
+  "showHiddenActions": "Ausgeblendet",
+  "refreshActions": "Aktualisieren",
+  "scanningActions": "Plugin-Aktionen werden gesucht…",
+  "actionScanFailed": "Aktionen konnten nicht aus Serpantinum gelesen werden.",
+  "noHiddenActions": "Keine ausgeblendeten Aktionen",
+  "noPluginActions": "Keine Aktionen von geladenen Plugins",
+  "editShortcut": "Kürzel bearbeiten",
+  "assignShortcut": "Kürzel zuweisen",
+  "restoreAction": "Einblenden",
+  "hideAction": "Ausblenden",
+  "pluginWindow": "Fenster",
+  "pluginPopup": "Popup",
+  "pluginSurfaceListFailed": "Plugin-Fenster und Popups konnten nicht gelesen werden. Nur IPC-Methoden werden angezeigt.",
+  "keyLayoutUnavailable": "Diese Taste konnte im aktuellen Layout nicht ermittelt werden. Gib ihren XKB-Namen manuell ein."
 }

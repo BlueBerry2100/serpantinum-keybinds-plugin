@@ -12,7 +12,7 @@ trap 'rm -rf -- "$test_dir"' EXIT
 cp -r -- "$1" "$test_dir/shell"
 chmod u+w "$test_dir/shell"
 mkdir -m 700 "$test_dir/runtime" "$test_dir/shell/plugin"
-cp -- "$plugin_dir/KeybindsPopup.qml" "$test_dir/shell/plugin/"
+cp -- "$plugin_dir/KeybindsPopup.qml" "$plugin_dir/PluginActions.js" "$test_dir/shell/plugin/"
 cp -- "$plugin_dir/tests/editor_smoke.qml" "$test_dir/shell/"
 
 env -u WAYLAND_DISPLAY -u DISPLAY QT_QPA_PLATFORM=offscreen \

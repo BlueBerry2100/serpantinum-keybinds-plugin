@@ -78,5 +78,22 @@
   "scratchpad": "Mostrar u ocultar ventanas guardadas",
   "overview": "Alternar vista general",
   "recordDifferent": "Grabar otro atajo",
-  "uneditableShortcut": "Atajo en el archivo de configuración"
+  "uneditableShortcut": "Atajo en el archivo de configuración",
+  "pluginActions": "Complementos",
+  "findPluginAction": "Buscar acciones de complementos",
+  "showAvailableActions": "Disponibles",
+  "showHiddenActions": "Ocultas",
+  "refreshActions": "Actualizar",
+  "scanningActions": "Buscando acciones de complementos…",
+  "actionScanFailed": "No se pudieron leer las acciones de Serpantinum.",
+  "noHiddenActions": "No hay acciones ocultas",
+  "noPluginActions": "Los complementos cargados no tienen acciones",
+  "editShortcut": "Editar atajo",
+  "assignShortcut": "Asignar atajo",
+  "restoreAction": "Mostrar",
+  "hideAction": "Ocultar",
+  "pluginWindow": "Ventana",
+  "pluginPopup": "Ventana emergente",
+  "pluginSurfaceListFailed": "No se pudieron leer las ventanas y los paneles emergentes. Solo se muestran los métodos IPC.",
+  "keyLayoutUnavailable": "No se pudo identificar la tecla en la distribución actual. Introduce su nombre XKB manualmente."
 }

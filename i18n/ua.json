@@ -78,5 +78,22 @@
   "scratchpad": "Показати або приховати сховані вікна",
   "overview": "Перемкнути огляд",
   "recordDifferent": "Записати інше сполучення",
-  "uneditableShortcut": "Сполучення у файлі конфігурації"
+  "uneditableShortcut": "Сполучення у файлі конфігурації",
+  "pluginActions": "Плагіни",
+  "findPluginAction": "Знайти дію плагіна",
+  "showAvailableActions": "Доступні",
+  "showHiddenActions": "Приховані",
+  "refreshActions": "Оновити",
+  "scanningActions": "Пошук дій плагінів…",
+  "actionScanFailed": "Не вдалося отримати дії із Serpantinum.",
+  "noHiddenActions": "Немає прихованих дій",
+  "noPluginActions": "У завантажених плагінів немає доступних дій",
+  "editShortcut": "Змінити сполучення",
+  "assignShortcut": "Призначити сполучення",
+  "restoreAction": "Показати",
+  "hideAction": "Приховати",
+  "pluginWindow": "Вікно",
+  "pluginPopup": "Панель",
+  "pluginSurfaceListFailed": "Не вдалося отримати вікна й панелі плагінів. Показано лише методи IPC.",
+  "keyLayoutUnavailable": "Не вдалося визначити клавішу в поточній розкладці. Введіть її назву XKB вручну."
 }

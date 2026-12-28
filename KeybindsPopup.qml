@@ -4,6 +4,7 @@ import QtQuick.Controls as Controls
 import Quickshell
 import Quickshell.Io
 import qs.sdk
+import "PluginActions.js" as Actions
 
 Item {
     id: window
@@ -189,6 +190,8 @@ Item {
     property var draft: ({})
     property string draftKeys: ""
     property bool capturing: false
+    property int captureAttempt: 0
+    onCapturingChanged: captureAttempt++
     property bool confirmingDelete: false
     property string statusText: ""
     property bool statusError: false
@@ -289,7 +292,8 @@ Item {
         let parts = String(str).split("+").map(p => p.trim().toUpperCase()).filter(p => p !== "");
         let mods = [], keys = [];
         for (let p of parts) {
-            let m = (p === "MOD" || p === "$MOD" || p === "WIN" || p === "META" || p === "MOD4") ? "SUPER" : (p === "CONTROL" ? "CTRL" : p);
+            let m = p === "WIN" || p === "META" || p === "MOD4" || (!nativeFile && (p === "MOD" || p === "$MOD")) ? "SUPER"
+                : p === "CONTROL" ? "CTRL" : p === "MOD1" ? "ALT" : p;
             if (modOrder.indexOf(m) !== -1) {
                 if (mods.indexOf(m) === -1)
                     mods.push(m);
@@ -301,7 +305,14 @@ Item {
     }
 
     function conflictFor(keys, ignoreIndex) {
-        let norm = normalizeKeys(keys);
+        const aliases = documentData && documentData.modifiers || {};
+        const comparable = keys => {
+            let parts = keys.split("+").map(part => part.trim());
+            for (let i = 0; i < parts.length - 1; i++)
+                parts[i] = aliases[parts[i]] || aliases[parts[i].toUpperCase()] || parts[i];
+            return normalizeKeys(parts.join("+"));
+        };
+        let norm = comparable(keys);
         for (let i = 0; i < binds.length; i++) {
             if (i === ignoreIndex)
                 continue;
@@ -309,39 +320,21 @@ Item {
             if (b.type === "workspace_goto" || b.type === "workspace_move") {
                 // occupies modifier + digit; compare against the digit combos
                 for (let d = 0; d <= 9; d++)
-                    if (normalizeKeys(b.keys + " + " + d) === norm)
+                    if (comparable(b.keys + " + " + d) === norm)
                         return b;
-            } else if (normalizeKeys(b.keys) === norm) {
+            } else if (comparable(b.keys) === norm) {
                 return b;
             }
         }
-        if (nativeFile && documentData && (documentData.reserved || []).some(key => normalizeKeys(key) === norm))
+        if (nativeFile && documentData && (documentData.reserved || []).some(key => comparable(key) === norm))
             return {name: tr("uneditableShortcut")};
         return null;
     }
 
-    function hyprKeyName(event) {
-        let k = event.key;
-        // Qt may report a shifted symbol instead of the key's base name.
-        if (nativeFile && (event.modifiers & Qt.ShiftModifier)) {
-            let code = event.nativeScanCode;
-            if (code >= 10 && code <= 19)
-                return "1234567890"[code - 10];
-            const punctuation = {20: "minus", 21: "equal", 34: "bracketleft", 35: "bracketright",
-                                 47: "semicolon", 48: "apostrophe", 49: "grave", 51: "backslash",
-                                 59: "comma", 60: "period", 61: "slash"};
-            if (punctuation[code] !== undefined)
-                return punctuation[code];
-        }
-        if (k >= Qt.Key_A && k <= Qt.Key_Z)
-            return String.fromCharCode(k);
-        if (k >= Qt.Key_0 && k <= Qt.Key_9)
-            return String.fromCharCode(k);
-        if (k >= Qt.Key_F1 && k <= Qt.Key_F12)
-            return "F" + (k - Qt.Key_F1 + 1);
+    readonly property var keyNames: {
         const names = {};
         names[Qt.Key_Return] = "RETURN";
-        names[Qt.Key_Enter] = "RETURN";
+        names[Qt.Key_Enter] = "KP_Enter";
         names[Qt.Key_Space] = "SPACE";
         names[Qt.Key_Tab] = "TAB";
         names[Qt.Key_Backtab] = "TAB";
@@ -368,40 +361,47 @@ Item {
         names[Qt.Key_BracketLeft] = "bracketleft";
         names[Qt.Key_BracketRight] = "bracketright";
         names[Qt.Key_QuoteLeft] = "grave";
-        if (names[k] !== undefined)
-            return names[k];
-        // letters of other layouts (e.g. Cyrillic): bind by hardware keycode
-        if (nativeFile && event.nativeScanCode > 0) {
-            let code = event.nativeScanCode;
-            for (let row of [[24,"QWERTYUIOP"],[38,"ASDFGHJKL"],[52,"ZXCVBNM"]]) {
-                let pos = code - row[0];
-                if (pos >= 0 && pos < row[1].length) return row[1][pos];
-            }
-            return "";
-        }
-        if (event.nativeScanCode > 0)
-            return "code:" + event.nativeScanCode;
-        return "";
+        return names;
     }
 
-    function comboFromEvent(event) {
-        let k = event.key;
-        if (k === Qt.Key_Shift || k === Qt.Key_Control || k === Qt.Key_Alt || k === Qt.Key_Meta || k === Qt.Key_Super_L || k === Qt.Key_Super_R || k === Qt.Key_AltGr)
-            return null;
-        let name = hyprKeyName(event);
-        if (name === "")
-            return null;
+    function comboFromEvent(event, deliver) {
+        const k = event.key;
+        if ([Qt.Key_Shift, Qt.Key_Control, Qt.Key_Alt, Qt.Key_Meta, Qt.Key_Super_L,
+             Qt.Key_Super_R, Qt.Key_AltGr].includes(k))
+            return;
+        if (event.modifiers & Qt.GroupSwitchModifier) {
+            deliver(null);
+            return;
+        }
+
         let parts = [];
-        if (event.modifiers & Qt.MetaModifier)
-            parts.push("SUPER");
-        if (event.modifiers & Qt.ControlModifier)
-            parts.push("CTRL");
-        if (event.modifiers & Qt.AltModifier)
-            parts.push("ALT");
-        if (event.modifiers & Qt.ShiftModifier)
-            parts.push("SHIFT");
-        parts.push(name);
-        return parts.join(" + ");
+        if (event.modifiers & Qt.MetaModifier) parts.push("SUPER");
+        if (event.modifiers & Qt.ControlModifier) parts.push("CTRL");
+        if (event.modifiers & Qt.AltModifier) parts.push("ALT");
+        if (event.modifiers & Qt.ShiftModifier) parts.push("SHIFT");
+        const addKey = name => deliver(name ? parts.concat([name]).join(" + ") : null);
+        const scanCode = event.nativeScanCode;
+        const physicalKey = !nativeFile && scanCode > 0 ? "code:" + scanCode : "";
+        const character = k >= 32 && k < 0x01000000 ? String.fromCodePoint(k) : "";
+        const asciiLetter = k >= Qt.Key_A && k <= Qt.Key_Z;
+        const asciiDigit = k >= Qt.Key_0 && k <= Qt.Key_9;
+
+        // A shifted symbol can have a different base key on each XKB layout.
+        // Look up that base from the compositor's keymap instead of guessing it.
+        if (character && scanCode > 0 && (parts.includes("SHIFT") || k > 127)) {
+            const argv = ["python3", "-B", context.path + "/keymap.py", String(scanCode), character];
+            const fallback = asciiLetter ? character : physicalKey;
+            if (!context.exec(argv, (code, out, err) => {
+                const name = out.trim();
+                addKey(code === 0 && /^[a-zA-Z0-9_]+$/.test(name) ? name : fallback);
+            })) addKey(fallback);
+        } else if (asciiLetter || asciiDigit) {
+            addKey(character);
+        } else if (k >= Qt.Key_F1 && k <= Qt.Key_F35) {
+            addKey("F" + (k - Qt.Key_F1 + 1));
+        } else {
+            addKey(keyNames[k] || physicalKey);
+        }
     }
 
     // ---- editing ----
@@ -414,21 +414,20 @@ Item {
         capturing = false;
     }
 
-    function startAdd() {
-        let target = category < 0 ? 7 : category;
+    function startAdd(action, plugin) {
+        let target = action ? 1 : category < 0 ? 7 : category;
         collapsed = [];
         draft = {
             group: nativeFile ? target : groupNames[target],
-            name: "",
+            name: action ? plugin.id + " · " + action.name : "",
             keys: "",
             type: "exec",
-            cmd: ""
+            cmd: action ? action.command : ""
         };
         draftKeys = "";
         editIndex = -2;
         capturing = false;
-        window.search = "";
-        searchField.text = "";
+        if (!action) clearSearch();
     }
 
     function cancelEdit() {
@@ -478,15 +477,94 @@ Item {
 
     property int category: -1
     property var collapsed: []
+    property bool pluginsPage: false
+    property bool showHiddenActions: false
+    property bool scanningActions: false
+    property bool scannedActions: false
+    property string actionsError: ""
+    property var pluginGroups: []
+    property var hiddenActions: []
+    readonly property var pluginBindIndex: Actions.buildBindIndex(binds)
+
+    readonly property var visiblePluginGroups: {
+        const query = search.trim().toLowerCase();
+        return pluginGroups.map(plugin => ({
+            id: plugin.id,
+            actions: plugin.actions.filter(action => {
+                if (hiddenActions.includes(action.key) !== showHiddenActions) return false;
+                return !query || action.command.toLowerCase().includes(query);
+            })
+        })).filter(plugin => plugin.actions.length);
+    }
+
+    function refreshActions() {
+        if (scanningActions) return;
+        scanningActions = true;
+        actionsError = "";
+        if (!context.exec(["serpantinum", "ipc", "call", "plugins", "list", ""], (code, out, err) => {
+            let loaded;
+            try { loaded = JSON.parse(out); } catch (e) {}
+            if (code !== 0 || !loaded || typeof loaded !== "object" || Array.isArray(loaded)) {
+                scanningActions = false;
+                actionsError = "actionScanFailed";
+                return;
+            }
+            const args = [Quickshell.env("SERPANTINUM_CORE") || "serpantinum-core", "plugins", "list",
+                "--extra-lock", Quickshell.env("SERPANTINUM_PLUGINS_NIX_LOCK") || configHome + "/serpantinum/plugins.nix.json"];
+            const dir = Quickshell.env("SERPANTINUM_PLUGINS_DIR");
+            const lock = Quickshell.env("SERPANTINUM_PLUGINS_LOCK");
+            if (dir) args.push("--plugins-dir", dir);
+            if (lock) args.push("--lock", lock);
+            const finish = (catalog, error) => {
+                pluginGroups = Actions.collect(loaded, catalog);
+                actionsError = error;
+                scannedActions = true;
+                scanningActions = false;
+            };
+            if (!context.exec(args, (code, out, err) => {
+                let catalog;
+                try { catalog = JSON.parse(out).plugins; } catch (e) {}
+                if (code === 0 && Array.isArray(catalog)) finish(catalog, "");
+                else finish([], "pluginSurfaceListFailed");
+            })) finish([], "pluginSurfaceListFailed");
+        })) {
+            scanningActions = false;
+            actionsError = "permissions";
+        }
+    }
+
+    function showPlugins() {
+        if (editIndex !== -1) return;
+        pluginsPage = true;
+        showHiddenActions = false;
+        clearSearch();
+        const stored = context.setting("hiddenPluginActions", []);
+        hiddenActions = Array.isArray(stored) ? stored : [];
+        if (!scannedActions) refreshActions();
+    }
+
+    function setActionHidden(key, hidden) {
+        const next = hidden ? [...new Set(hiddenActions.concat([key]))] : hiddenActions.filter(value => value !== key);
+        context.setSetting("hiddenPluginActions", next);
+        hiddenActions = next;
+    }
+
+    function editPluginAction(action, plugin) {
+        if (loadFailed || busy || editIndex !== -1) return;
+        const matches = pluginBindIndex.get(action.command);
+        if (matches) startEdit(matches[0]);
+        else startAdd(action, plugin);
+    }
     readonly property var icons: ["󰀻","󰍹","󰖲","󰕰","󰗊","󰎆","󰹑","󰇘"]
     readonly property string compositorLabel: ({hyprland:"Hyprland",niri:"Niri",sway:"Sway",mango:"Mango",umbriel:"Umbriel"})[wm] || wm
     readonly property var groups: {
         let result = groupNames.map(() => []);
         let query = search.trim().toLowerCase();
+        let compactQuery = query.replace(/\s/g, "");
         for (let i = 0; i < binds.length; ++i) {
             let b = binds[i], g = groupIndex(b.group);
-            let line = [titleFor(b), b.keys, b.cmd || "", labels[g]].join(" ").toLowerCase();
-            if (!query || line.includes(query) || b.keys.toLowerCase().replace(/\s/g,"").includes(query.replace(/\s/g,"")))
+            if (!query || [titleFor(b), b.keys, b.cmd || "", labels[g]].join(" ").toLowerCase().includes(query)
+                || b.keys.toLowerCase().replace(/\s/g,"").includes(compactQuery))
                 result[g].push(i);
         }
         return result;
@@ -494,15 +572,23 @@ Item {
     readonly property int matches: groups.reduce((count, items) => count + items.length, 0)
     function filterText(value) {
         if (editIndex !== -1) return;
-        category = -1;
-        collapsed = [];
         search = value;
-        list.contentY = 0;
+        if (pluginsPage) {
+            pluginList.contentY = 0;
+        } else {
+            category = -1;
+            collapsed = [];
+            list.contentY = 0;
+        }
+    }
+    function clearSearch() {
+        searchField.text = "";
+        search = "";
     }
     function chooseCategory(g) {
         if (editIndex !== -1) return;
-        searchField.text = "";
-        search = "";
+        pluginsPage = false;
+        clearSearch();
         category = g;
         collapsed = [];
         list.contentY = 0;
@@ -525,7 +611,7 @@ Item {
             if (window.confirmingDelete) window.confirmingDelete = false;
             else if (window.capturing) window.capturing = false;
             else if (window.editIndex !== -1) window.cancelEdit();
-            else if (window.search !== "") window.chooseCategory(-1);
+            else if (window.search !== "") window.clearSearch();
             else window.startExit(() => window.dismiss());
         }
     }
@@ -597,13 +683,14 @@ Item {
                         }
                     }
                     Repeater {
-                        model: 9
+                        model: window.groupNames.length + 2
                         delegate: Rectangle {
                             id: nav
                             required property int index
                             readonly property int g: index - 1
-                            readonly property bool chosen: window.category === g
-                            readonly property int count: g < 0 ? window.matches : window.groups[g].length
+                            readonly property bool pluginEntry: g === window.groupNames.length
+                            readonly property bool chosen: pluginEntry ? window.pluginsPage : !window.pluginsPage && window.category === g
+                            readonly property int count: pluginEntry ? 0 : g < 0 ? window.matches : window.groups[g].length
                             Layout.fillWidth: true
                             Layout.preferredHeight: window.s(40)
                             Layout.bottomMargin: index === 0 ? window.s(8) : 0
@@ -616,18 +703,19 @@ Item {
                                 anchors.rightMargin: window.s(10)
                                 spacing: window.s(9)
                                 Glyph {
-                                    text: nav.g < 0 ? "󰌌" : window.icons[nav.g]
+                                    text: nav.pluginEntry ? "󰐱" : nav.g < 0 ? "󰌌" : window.icons[nav.g]
                                     color: nav.chosen ? window.theme.blue : window.theme.subtext0
                                     Layout.preferredWidth: window.s(20)
                                 }
                                 LabelText {
                                     Layout.fillWidth: true
-                                    text: nav.g < 0 ? window.tr("all") : window.labels[nav.g]
+                                    text: nav.pluginEntry ? window.tr("pluginActions") : nav.g < 0 ? window.tr("all") : window.labels[nav.g]
                                     color: nav.chosen ? window.theme.blue : window.theme.text
                                     font.pixelSize: window.s(12)
                                     font.bold: nav.chosen
                                 }
                                 LabelText {
+                                    visible: !nav.pluginEntry
                                     text: nav.count
                                     font.pixelSize: window.s(11)
                                     color: nav.chosen ? window.theme.blue : window.theme.subtext0
@@ -639,7 +727,7 @@ Item {
                                 enabled: window.editIndex === -1
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
-                                onClicked: window.chooseCategory(nav.g)
+                                onClicked: nav.pluginEntry ? window.showPlugins() : window.chooseCategory(nav.g)
                             }
                         }
                     }
@@ -671,7 +759,7 @@ Item {
                         Layout.minimumWidth: window.s(80)
                         Layout.preferredHeight: window.s(38)
                         leadingIcon: "󰍉"
-                        placeholderText: window.tr("find")
+                        placeholderText: window.tr(window.pluginsPage ? "findPluginAction" : "find")
                         showClearButton: true
                         accentColor: window.theme.mauve
                         borderColor: Qt.alpha(window.theme.surface2,0.6)
@@ -679,12 +767,13 @@ Item {
                         onCleared: window.filterText("")
                     }
                     KeyButton {
-                        visible: !window.busy && !window.loadFailed && window.editIndex === -1 && !window.binds.some(b => b.cmd === window.toggleCommand) && !window.conflictFor("SUPER + K", -1)
+                        visible: !window.pluginsPage && !window.busy && !window.loadFailed && window.editIndex === -1 && !window.binds.some(b => b.cmd === window.toggleCommand) && !window.conflictFor("SUPER + K", -1)
                         buttonText: window.tr("enable")
                         implicitHeight: window.s(38)
                         onClicked: window.bindShortcut()
                     }
                     KeyButton {
+                        visible: !window.pluginsPage
                         enabled: !window.loadFailed && !window.busy && window.editIndex === -1
                         buttonText: window.tr("add")
                         buttonIcon: "󰐕"
@@ -692,6 +781,23 @@ Item {
                         textColor: window.theme.base
                         implicitHeight: window.s(38)
                         onClicked: window.startAdd()
+                    }
+                    KeyButton {
+                        visible: window.pluginsPage
+                        enabled: window.editIndex === -1
+                        buttonText: window.tr(window.showHiddenActions ? "showAvailableActions" : "showHiddenActions")
+                        implicitHeight: window.s(38)
+                        onClicked: {
+                            window.showHiddenActions = !window.showHiddenActions;
+                            pluginList.contentY = 0;
+                        }
+                    }
+                    KeyButton {
+                        visible: window.pluginsPage
+                        enabled: !window.scanningActions && window.editIndex === -1
+                        buttonText: window.tr("refreshActions")
+                        implicitHeight: window.s(38)
+                        onClicked: window.refreshActions()
                     }
                 }
                 LabelText {
@@ -703,19 +809,20 @@ Item {
                 }
                 PluginCard {
                     Layout.fillWidth: true
-                    visible: window.editIndex === -2
+                    visible: window.editIndex === -2 || (window.pluginsPage && window.editIndex >= 0)
                     implicitHeight: newLoader.implicitHeight + window.s(28)
                     baseColor: window.theme.surface1
                     Loader {
                         id: newLoader
                         anchors.fill: parent
                         anchors.margins: window.s(14)
-                        active: window.editIndex === -2
+                        active: parent.visible
                         sourceComponent: editorComponent
                     }
                 }
                 Flickable {
                     id: list
+                    visible: !window.pluginsPage
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     enabled: !window.busy && !window.loadFailed
@@ -747,7 +854,7 @@ Item {
                             color: window.theme.subtext0
                         }
                         Repeater {
-                            model: 8
+                            model: window.groupNames.length
                             delegate: Column {
                                 id: sectionBox
                                 required property int index
@@ -807,6 +914,103 @@ Item {
                         }
                     }
                 }
+                Flickable {
+                    id: pluginList
+                    visible: window.pluginsPage
+                    enabled: window.editIndex === -1
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    clip: true
+                    contentWidth: width
+                    contentHeight: pluginContent.implicitHeight
+                    boundsBehavior: Flickable.StopAtBounds
+                    flickableDirection: Flickable.VerticalFlick
+                    Controls.ScrollBar.vertical: Controls.ScrollBar {}
+
+                    Column {
+                        id: pluginContent
+                        width: pluginList.width - window.s(10)
+                        spacing: window.s(8)
+
+                        LabelText {
+                            width: parent.width
+                            visible: window.scanningActions || window.actionsError !== "" || !window.visiblePluginGroups.length
+                            text: window.scanningActions ? window.tr("scanningActions")
+                                : window.actionsError ? window.tr(window.actionsError)
+                                : window.tr(window.search ? "empty" : window.showHiddenActions ? "noHiddenActions" : "noPluginActions")
+                            color: window.actionsError ? window.theme.red : window.theme.subtext0
+                            wrapMode: Text.WordWrap
+                        }
+                        Repeater {
+                            model: pluginList.visible ? window.visiblePluginGroups : []
+                            delegate: Column {
+                                id: pluginSection
+                                required property var modelData
+                                width: pluginContent.width
+                                spacing: window.s(5)
+                                LabelText {
+                                    width: parent.width
+                                    text: pluginSection.modelData.id
+                                    font.bold: true
+                                }
+                                Repeater {
+                                    model: pluginSection.modelData.actions
+                                    delegate: PluginActionRow {
+                                        width: pluginSection.width
+                                        plugin: pluginSection.modelData
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    component PluginActionRow: PluginCard {
+        id: actionRow
+        required property var modelData
+        required property var plugin
+        readonly property var matches: window.pluginBindIndex.get(modelData.command) || []
+        readonly property string typeLabel: modelData.kind === "ipc" ? "IPC"
+            : window.tr(modelData.kind === "popup" ? "pluginPopup" : "pluginWindow")
+        implicitHeight: actionControls.implicitHeight + window.s(12)
+        baseColor: window.theme.surface0
+
+        RowLayout {
+            id: actionControls
+            anchors.fill: parent
+            anchors.margins: window.s(6)
+            spacing: window.s(7)
+            ColumnLayout {
+                Layout.fillWidth: true
+                Layout.leftMargin: window.s(6)
+                spacing: window.s(3)
+                LabelText {
+                    Layout.fillWidth: true
+                    text: actionRow.typeLabel + " · " + actionRow.modelData.name
+                }
+                LabelText {
+                    visible: actionRow.matches.length > 0
+                    Layout.fillWidth: true
+                    text: actionRow.matches.map(i => window.binds[i].keys).join(" · ")
+                    color: window.theme.subtext0
+                    font.pixelSize: window.s(11)
+                }
+            }
+            KeyButton {
+                visible: !window.showHiddenActions
+                enabled: !window.loadFailed && !window.busy
+                buttonText: window.tr(actionRow.matches.length ? "editShortcut" : "assignShortcut")
+                implicitHeight: window.s(32)
+                onClicked: window.editPluginAction(actionRow.modelData, actionRow.plugin)
+            }
+            KeyButton {
+                buttonText: window.tr(window.showHiddenActions ? "restoreAction" : "hideAction")
+                accentColor: window.theme.surface2
+                implicitHeight: window.s(32)
+                onClicked: window.setActionHidden(actionRow.modelData.key, !window.showHiddenActions)
             }
         }
     }
@@ -907,7 +1111,7 @@ Item {
             anchors.right: parent.right
             anchors.top: parent.top
             anchors.margins: window.s(14)
-            active: row.editing
+            active: row.editing && !window.pluginsPage
             sourceComponent: editorComponent
         }
     }
@@ -1044,14 +1248,20 @@ Item {
                         window.capturing = false;
                         return;
                     }
-                    let combo = window.comboFromEvent(event);
-                    if (combo === null)
-                        return;
-                    window.draft.keys = combo;
-                    window.draftKeys = combo;
-                    keysInput.text = combo;
-                    window.capturing = false;
-                    window.forceActiveFocus();
+                    if (event.isAutoRepeat) return;
+                    const attempt = window.captureAttempt;
+                    window.comboFromEvent(event, combo => {
+                        if (!window.capturing || attempt !== window.captureAttempt) return;
+                        if (combo === null) {
+                            window.setStatus(window.tr("keyLayoutUnavailable"), true);
+                            return;
+                        }
+                        window.draft.keys = combo;
+                        window.draftKeys = combo;
+                        keysInput.text = combo;
+                        window.capturing = false;
+                        window.forceActiveFocus();
+                    });
                 }
             }
 

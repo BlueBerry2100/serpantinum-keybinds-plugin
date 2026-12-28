@@ -6,6 +6,9 @@ ShellRoot {
     id: test
 
     property var requests: []
+    property var pluginSettings: ({})
+    property bool actionScanFails: false
+    property bool windowScanFails: false
     readonly property var terminal: ({name: "$terminal", cmd: "$terminal", keys: "SUPER + Return", group: 0, type: "exec"})
     readonly property var closeWindow: ({name: "kill", label: "closeWindow", cmd: "", keys: "SUPER + Q", group: 2, type: "dispatch"})
 
@@ -19,6 +22,8 @@ ShellRoot {
                 path: "/unused",
                 s: value => value,
                 main: {panelX: -1, panelY: -1},
+                setting: (key, fallback) => test.pluginSettings[key] ?? fallback,
+                setSetting: (key, value) => test.pluginSettings[key] = value,
                 t: key => ({terminal: "Terminal", closeWindow: "Close window"})[key] || key,
                 theme: {
                     base: "#202020", blue: "#8080ff", borderRadius: 6, clampedBorderRadius: 6,
@@ -28,10 +33,49 @@ ShellRoot {
                     surface2: "#505050", text: "#eeeeee"
                 },
                 exec: (argv, done) => {
+                    if (argv[2] === "/unused/keymap.py") {
+                        const symbol = argv[4] === "!" ? "1" : argv[4] === "1" ? "ampersand"
+                            : argv[4] === "Й" ? "Cyrillic_shorti" : "";
+                        done(0, symbol, "");
+                        return true;
+                    }
+                    if (argv[0] === "serpantinum") {
+                        test.compare(argv.join("|"), "serpantinum|ipc|call|plugins|list|");
+                        if (test.actionScanFails) {
+                            done(1, "", "IPC unavailable");
+                        } else {
+                            done(0, JSON.stringify({
+                                "dantyro.quick-games": [],
+                                "test.hud": [],
+                                "test.panel": [],
+                                "test.radio": [],
+                                "test.tools": ["run", "run", "runWithArgs", "bad;name"],
+                                "test.invalid;id": ["run"]
+                            }), "");
+                        }
+                        return true;
+                    }
+                    if (argv[1] === "plugins" && argv[2] === "list") {
+                        if (test.windowScanFails) {
+                            done(1, "", "Catalog unavailable");
+                        } else {
+                            done(0, JSON.stringify({plugins: [
+                                {id: "dantyro.quick-games", manifest: {contributes: {quickActions: [{id: "games"}]}}},
+                                {id: "test.hud", manifest: {contributes: {windows: [{id: "hud", autostart: true}]}}},
+                                {id: "test.panel", manifest: {contributes: {windows: [{id: "mixer"}, {id: "mixer"}, {id: "bad;name"}]}}},
+                                {id: "test.radio", manifest: {contributes: {popups: [{id: "radio"}, {id: "radio"}, {id: "bad;name"}]}}},
+                                {id: "test.tools", manifest: {contributes: {windows: [{id: "hud", autostart: true}, {id: "run"}], popups: [{id: "run"}]}}},
+                                {id: "test.disabled", manifest: {contributes: {windows: [{id: "editor"}]}}},
+                            ]}), "");
+                        }
+                        return true;
+                    }
+                    test.compare(argv[0], "python3");
                     let request = JSON.parse(argv[4]);
                     if (request)
                         test.requests.push(request);
                     let binds = request && request.item === null ? [test.closeWindow] : [test.terminal, test.closeWindow];
+                    if (request && request.index === -2) binds.push(request.item);
                     done(0, JSON.stringify({binds: binds, reserved: ["SUPER + M"], version: "fixture"}), "");
                     return true;
                 }
@@ -72,6 +116,7 @@ ShellRoot {
                 editor.nativeFile = true;
                 testConflictWarning(editor);
                 testTitlesAndDeleteConfirmation(editor);
+                testPluginActions(editor);
                 console.info("EDITOR TESTS PASSED");
             } catch (err) {
                 console.error(err, err.stack);
@@ -81,13 +126,16 @@ ShellRoot {
     }
 
     function testShiftedCapture(editor) {
-        let modifiers = Qt.MetaModifier | Qt.ShiftModifier;
-        compare(editor.comboFromEvent({key: Qt.Key_Exclam, modifiers: modifiers, nativeScanCode: 10}), "SUPER + SHIFT + 1");
-        compare(editor.comboFromEvent({key: Qt.Key_ParenRight, modifiers: modifiers, nativeScanCode: 19}), "SUPER + SHIFT + 0");
-        compare(editor.comboFromEvent({key: Qt.Key_Question, modifiers: modifiers, nativeScanCode: 61}), "SUPER + SHIFT + slash");
-        compare(editor.comboFromEvent({key: Qt.Key_A, modifiers: modifiers, nativeScanCode: 38}), "SUPER + SHIFT + A");
+        const modifiers = Qt.MetaModifier | Qt.ShiftModifier;
+        const check = (key, scanCode, expected) =>
+            editor.comboFromEvent({key, modifiers, nativeScanCode: scanCode}, value => compare(value, expected));
+        check(Qt.Key_Exclam, 10, "SUPER + SHIFT + 1");
+        check(Qt.Key_1, 10, "SUPER + SHIFT + ampersand");
+        check("Й".charCodeAt(0), 24, "SUPER + SHIFT + Cyrillic_shorti");
+        check(Qt.Key_A, 38, "SUPER + SHIFT + A");
+        check(Qt.Key_Question, 61, null);
         editor.nativeFile = false;
-        compare(editor.comboFromEvent({key: Qt.Key_Exclam, modifiers: modifiers, nativeScanCode: 10}), "SUPER + SHIFT + code:10");
+        check(Qt.Key_Question, 61, "SUPER + SHIFT + code:61");
     }
 
     function testConflictWarning(editor) {
@@ -95,6 +143,11 @@ ShellRoot {
         let record = findChild(editor, "recordDifferentShortcut");
         compare(record.visible, false);
         compare(editor.conflictFor("Super + Q", 0).name, "kill");
+        const source = editor.documentData;
+        editor.documentData = Object.assign({}, source, {modifiers: {"$leader": "ALT"}, reserved: ["$leader + F11"]});
+        compare(editor.conflictFor("ALT + F11", 0).name, "uneditableShortcut");
+        compare(editor.conflictFor("SUPER + F11", 0), null);
+        editor.documentData = source;
         editor.draft.keys = "Super + M";
         editor.draftKeys = "Super + M";
         compare(editor.conflictFor(editor.draftKeys, 0).name, "uneditableShortcut");
@@ -138,5 +191,100 @@ ShellRoot {
         compare(requests[0].index, 0);
         compare(requests[0].item, null);
         compare(editor.binds.length, 1);
+    }
+
+    function testPluginActions(editor) {
+        requests = [];
+        editor.showPlugins();
+        compare(editor.pluginsPage, true);
+        compare(editor.scanningActions, false);
+        compare(editor.actionsError, "");
+        compare(editor.visiblePluginGroups.length, 3);
+        const panel = editor.visiblePluginGroups[0];
+        compare(panel.id, "test.panel");
+        compare(panel.actions.length, 1);
+        const mixer = panel.actions[0];
+        compare(mixer.command, "serpantinum plugin window test.panel mixer open");
+        const radio = editor.visiblePluginGroups[1];
+        compare(radio.id, "test.radio");
+        compare(radio.actions.length, 1);
+        const popup = radio.actions[0];
+        compare(popup.command, "serpantinum plugin popup test.radio radio open");
+        const tools = editor.visiblePluginGroups[2];
+        compare(tools.id, "test.tools");
+        compare(tools.actions.length, 4);
+        const action = tools.actions[0];
+        compare(action.command, "serpantinum plugin ipc test.tools run");
+        compare(new Set([action.key, tools.actions[2].key, tools.actions[3].key]).size, 3);
+
+        editor.filterText("dantyro.quick-games");
+        compare(editor.visiblePluginGroups.length, 0);
+        editor.clearSearch();
+        editor.editPluginAction(action, tools);
+        compare(editor.editIndex, -2);
+        compare(editor.draft.cmd, action.command);
+        editor.draft.keys = "SUPER + Q";
+        editor.saveEdit();
+        compare(requests.length, 0);
+        editor.draft.keys = "SUPER + F10";
+        editor.draft.cmd += " 40";
+        editor.saveEdit();
+        compare(requests.length, 1);
+        compare(requests[0].item.cmd, action.command + " 40");
+        editor.editPluginAction(action, tools);
+        compare(editor.editIndex, 2);
+        compare(editor.draft.keys, "SUPER + F10");
+        editor.cancelEdit();
+
+        editor.setActionHidden(action.key, true);
+        compare(editor.visiblePluginGroups[2].actions.length, 3);
+        compare(editor.binds.length, 3);
+        let reopened = editorComponent.createObject(content);
+        reopened.showPlugins();
+        compare(reopened.visiblePluginGroups[2].actions.length, 3);
+        reopened.showHiddenActions = true;
+        compare(reopened.visiblePluginGroups[0].actions[0].key, action.key);
+        reopened.setActionHidden(action.key, false);
+        compare(reopened.visiblePluginGroups.length, 0);
+        reopened.showHiddenActions = false;
+        compare(reopened.visiblePluginGroups[2].actions.length, 4);
+
+        reopened.editPluginAction(mixer, panel);
+        compare(reopened.editIndex, -2);
+        compare(reopened.draft.cmd, mixer.command);
+        reopened.draft.keys = "SUPER + F11";
+        reopened.saveEdit();
+        compare(requests[1].item.cmd, mixer.command);
+        reopened.editPluginAction(mixer, panel);
+        compare(reopened.editIndex, 2);
+        compare(reopened.draft.keys, "SUPER + F11");
+        reopened.cancelEdit();
+
+        reopened.editPluginAction(popup, radio);
+        compare(reopened.draft.cmd, popup.command);
+        reopened.draft.keys = "SUPER + F12";
+        reopened.saveEdit();
+        compare(requests[2].item.cmd, popup.command);
+        reopened.setActionHidden(popup.key, true);
+        compare(reopened.visiblePluginGroups.length, 2);
+        reopened.showHiddenActions = true;
+        compare(reopened.visiblePluginGroups[0].actions[0].key, popup.key);
+        reopened.setActionHidden(popup.key, false);
+        reopened.showHiddenActions = false;
+        compare(reopened.visiblePluginGroups.length, 3);
+
+        windowScanFails = true;
+        reopened.refreshActions();
+        compare(reopened.actionsError, "pluginSurfaceListFailed");
+        compare(reopened.visiblePluginGroups.length, 1);
+        compare(reopened.visiblePluginGroups[0].actions.length, 2);
+        windowScanFails = false;
+
+        actionScanFails = true;
+        reopened.refreshActions();
+        compare(reopened.actionsError, "actionScanFailed");
+        compare(reopened.scanningActions, false);
+        compare(reopened.visiblePluginGroups.length, 1);
+        reopened.destroy();
     }
 }
