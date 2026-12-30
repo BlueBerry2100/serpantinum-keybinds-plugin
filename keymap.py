@@ -4,10 +4,15 @@ import json
 import os
 import subprocess
 import sys
+import unicodedata
 
 
 class RuleNames(ctypes.Structure):
     _fields_ = [(name, ctypes.c_char_p) for name in ("rules", "model", "layout", "variant", "options")]
+
+
+def is_latin_letter(character):
+    return len(character) == 1 and character.isalpha() and unicodedata.name(character, "").startswith("LATIN ")
 
 
 def key_name(code, character, rules):
@@ -40,6 +45,8 @@ def key_name(code, character, rules):
         if not keymap:
             return ""
         bases = set()
+        latin = 0
+        folded = character.casefold()
         for layout in range(xkb.xkb_keymap_num_layouts_for_key(keymap, code)):
             matched = False
             base = 0
@@ -48,14 +55,24 @@ def key_name(code, character, rules):
                 count = xkb.xkb_keymap_key_get_syms_by_level(keymap, code, layout, level, ctypes.byref(syms))
                 if level == 0 and count == 1:
                     base = syms[0]
-                matched |= any(chr(xkb.xkb_keysym_to_utf32(syms[i])).casefold() == character.casefold()
+                matched |= any(chr(xkb.xkb_keysym_to_utf32(syms[i])).casefold() == folded
                                for i in range(count))
-            if matched and base:
-                bases.add(base)
-        if len(bases) != 1:
+            if base:
+                letter = chr(xkb.xkb_keysym_to_utf32(base))
+                if not latin and is_latin_letter(letter):
+                    latin = base
+                if matched:
+                    bases.add(base)
+        if not bases:
+            return ""
+        if latin and character.isalpha() and not is_latin_letter(character):
+            symbol = latin
+        elif len(bases) == 1:
+            symbol = bases.pop()
+        else:
             return ""
         name = ctypes.create_string_buffer(64)
-        return name.value.decode() if xkb.xkb_keysym_get_name(bases.pop(), name, len(name)) > 0 else ""
+        return name.value.decode() if xkb.xkb_keysym_get_name(symbol, name, len(name)) > 0 else ""
     finally:
         if keymap:
             xkb.xkb_keymap_unref(keymap)

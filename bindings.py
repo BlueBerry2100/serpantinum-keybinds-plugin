@@ -1,5 +1,6 @@
 """Line-preserving editor for Serpantinum's split compositor configurations."""
 import ctypes
+import glob
 import hashlib
 import json
 import os
@@ -383,28 +384,64 @@ def read_optional(path):
     except (OSError, UnicodeError):
         return ""
 
-def modifier_aliases(wm, root, text):
+def sway_modifiers(root, path, text):
+    config = root / "sway/config"
+    if os.getenv("SWAYSOCK"):
+        try:
+            running = json.loads(subprocess.check_output(
+                ["swaymsg", "-rt", "get_version"], stderr=subprocess.DEVNULL, timeout=0.6
+            ))
+            location = running.get("loaded_config_file_name") if isinstance(running, dict) else None
+            if isinstance(location, str) and Path(location).is_absolute():
+                config = Path(location)
+        except (OSError, ValueError, subprocess.SubprocessError):
+            pass
+
+    visited = set()
+    current = {}
+    values = {}
+
+    def visit(file):
+        if not file.is_file():
+            return
+        file = file.resolve()
+        if file in visited:
+            return
+        visited.add(file)
+        source = text if file == path else read_optional(file)
+        for line in source.splitlines():
+            line = line.strip()
+            if not re.match(r'^(?:include|set)\s', line):
+                continue
+            try:
+                cmd, *args = shlex.split(line, comments=True)
+            except ValueError:
+                continue
+            if cmd == "set" and len(args) >= 2 and SWAY_VAR.fullmatch(args[0]):
+                name, *parts = args
+                value = " ".join(parts)
+                value = current.get(value, value)
+                current[name] = value
+                values.setdefault(name, set()).add(ALIASES.get(value.upper(), value.upper()))
+            elif cmd == "include":
+                for pattern in args:
+                    expanded = SWAY_VAR.sub(lambda match: current.get(match[0], match[0]), pattern)
+                    expanded = os.path.expanduser(os.path.expandvars(expanded))
+                    for target in sorted(glob.glob(str(file.parent / expanded))):
+                        visit(Path(target))
+
+    path = path.resolve()
+    visit(config)
+    visit(path)
+    modifiers = MODS.keys() | {"MOD2", "MOD3", "MOD5"}
+    return {name: next(iter(seen)) for name, seen in values.items()
+            if len(seen) == 1 and seen <= modifiers}
+
+def modifier_aliases(wm, root, path, text):
     """Resolve literal aliases for conflict checks while keeping their spelling on disk."""
     candidates = []
     if wm == "sway":
-        source = read_optional(root / "sway/config") + "\n" + text
-        if os.getenv("SWAYSOCK"):
-            try:
-                running = json.loads(subprocess.check_output(
-                    ["swaymsg", "-rt", "get_config"], stderr=subprocess.DEVNULL, timeout=0.6
-                ))
-                if isinstance(running, dict) and isinstance(running.get("config"), str):
-                    source = running["config"] + "\n" + text
-            except (OSError, ValueError, subprocess.SubprocessError):
-                pass
-        variables = {}
-        for name, value in re.findall(
-            r'^[ \t]*set[ \t]+(\$[a-zA-Z_][a-zA-Z0-9_]*)[ \t]+["\']?([\w]+)["\']?[ \t]*(?:#.*)?$',
-            source, re.M,
-        ):
-            variables.setdefault(name, set()).add(ALIASES.get(value.upper(), value.upper()))
-        return {name: values.pop() for name, values in variables.items()
-                if len(values) == 1 and values <= MODS.keys() | {"MOD2", "MOD3", "MOD5"}}
+        return sway_modifiers(root, path, text)
     elif wm == "hyprland":
         source = read_optional(root / "hypr/config/variables.lua") + "\n" + text
         candidates = re.findall(r'^[ \t]*(?:local\s+|_G\.)?mainMod\s*=\s*["\']([\w]+)["\'][ \t]*(?:--.*)?$', source, re.M)
@@ -430,7 +467,20 @@ def modifier_aliases(wm, root, text):
             general = tomllib.loads(read_optional(root / "umbriel/config.toml")).get("general", {})
             value = general.get("mod_key") if isinstance(general, dict) else None
             if isinstance(value, str):
-                candidates = [value]
+                candidates = ["Super" if value.casefold() == "logo" else value]
+            elif isinstance(general, dict) and "mod_key" not in general:
+                default = "Super"
+                if os.getenv("UMBRIEL_SOCKET"):
+                    try:
+                        reply = json.loads(subprocess.check_output(
+                            ["umbriel", "outputs", "--json"], stderr=subprocess.DEVNULL, timeout=0.6
+                        ))
+                        outputs = reply if isinstance(reply, list) else reply.get("ok", reply).get("outputs", [])
+                        if any(re.fullmatch(r'(?:WL|X11)-\d+', out.get("name", "")) for out in outputs):
+                            default = "Alt"
+                    except (OSError, ValueError, AttributeError, TypeError, subprocess.SubprocessError):
+                        pass
+                candidates = [default]
         except ValueError:
             pass
     names = {ALIASES.get(name.upper(), name.upper()) for name in candidates}
@@ -449,7 +499,7 @@ def main(wm, request):
     if wm=="niri" and os.getenv("NIRI_CONFIG"):
         check(Path(os.environ["NIRI_CONFIG"]).resolve()==(root/"niri/config.kdl").resolve(), "format")
     text = path.read_bytes().decode()
-    cfg = Config(wm, text, modifier_aliases(wm, root, text))
+    cfg = Config(wm, text, modifier_aliases(wm, root, path, text))
     error = ""
     if request:
         check(request["version"]==cfg.version,"changed")

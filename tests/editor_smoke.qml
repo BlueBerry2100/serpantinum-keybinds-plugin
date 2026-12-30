@@ -35,7 +35,7 @@ ShellRoot {
                 exec: (argv, done) => {
                     if (argv[2] === "/unused/keymap.py") {
                         const symbol = argv[4] === "!" ? "1" : argv[4] === "1" ? "ampersand"
-                            : argv[4] === "Й" ? "Cyrillic_shorti" : "";
+                            : argv[4] === "Й" ? "q" : "";
                         done(0, symbol, "");
                         return true;
                     }
@@ -131,7 +131,7 @@ ShellRoot {
             editor.comboFromEvent({key, modifiers, nativeScanCode: scanCode}, value => compare(value, expected));
         check(Qt.Key_Exclam, 10, "SUPER + SHIFT + 1");
         check(Qt.Key_1, 10, "SUPER + SHIFT + ampersand");
-        check("Й".charCodeAt(0), 24, "SUPER + SHIFT + Cyrillic_shorti");
+        check("Й".charCodeAt(0), 24, "SUPER + SHIFT + q");
         check(Qt.Key_A, 38, "SUPER + SHIFT + A");
         check(Qt.Key_Question, 61, null);
         editor.nativeFile = false;

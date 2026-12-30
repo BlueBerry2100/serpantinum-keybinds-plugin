@@ -47,7 +47,7 @@ class BindingTests(unittest.TestCase):
     def setUp(self):
         temp = self.enterContext(tempfile.TemporaryDirectory())
         self.root = Path(temp)
-        self.env = dict(os.environ, XDG_CONFIG_HOME=temp, NIRI_CONFIG="")
+        self.env = dict(os.environ, XDG_CONFIG_HOME=temp, NIRI_CONFIG="", SWAYSOCK="", UMBRIEL_SOCKET="")
         self.enterContext(patch.dict(os.environ, self.env))
 
     def config_file(self, wm, text):
@@ -203,6 +203,49 @@ class BindingTests(unittest.TestCase):
         self.assertIn('hl.bind("SHIFT + ALT + " .. key,', updated.text)
         self.assertNotIn("mainMod", updated.text)
 
+    def test_sway_reads_mod_from_nested_includes(self):
+        main = self.root / "sway/configDir"
+        main.mkdir(parents=True)
+        (main / "keybinds").write_text("bindsym $mod+Return exec kitty\n")
+        (self.root / "sway/config").write_text("include configDir/variables\ninclude configDir/keybinds\n")
+        (main / "variables").write_text('include "defaults/*.conf"\n')
+        (main / "defaults").mkdir()
+        (main / "defaults/mod.conf").write_text("set $mod Mod4\ninclude ../variables\n")
+        current = self.cli("sway")
+        self.assertEqual(current["modifiers"], {"$mod": "SUPER"})
+        self.assertEqual(self.cli("sway", dict(
+            version=current["version"], index=-2, item=dict(SHORTCUT, keys="SUPER + Return"),
+        )), {"error": "conflict"})
+        self.assertEqual((main / "keybinds").read_text(), "bindsym $mod+Return exec kitty\n")
+
+    def test_umbriel_uses_native_default_or_custom_modifier(self):
+        path = self.config_file("umbriel", '[keybinds]\n"Mod+Return" = "spawn kitty"\n')
+        root = self.root / "umbriel/config.toml"
+        for contents, modifier in (('[include]\nfiles = ["config/keybinds.toml"]\n', "SUPER"),
+                                    ('[general]\nmod_key = "Alt"\n', "ALT"),
+                                    ('[general]\nmod_key = "Logo"\n', "SUPER")):
+            with self.subTest(modifier=modifier):
+                root.write_text(contents)
+                current = self.cli("umbriel")
+                self.assertEqual(current["modifiers"], {"MOD": modifier})
+                self.assertEqual(self.cli("umbriel", dict(
+                    version=current["version"], index=-2, item=dict(SHORTCUT, keys=modifier + " + Return"),
+                )), {"error": "conflict"})
+        self.assertEqual(path.read_text(), '[keybinds]\n"Mod+Return" = "spawn kitty"\n')
+
+    def test_umbriel_uses_alt_for_nested_outputs(self):
+        path = self.config_file("umbriel", '[keybinds]\n"Mod+Return" = "spawn kitty"\n')
+        with patch.dict(os.environ, UMBRIEL_SOCKET="/fixture.sock"), patch.object(
+            bindings.subprocess, "check_output", return_value=b'[{"name":"X11-1"},{"name":"HEADLESS-1"}]'
+        ):
+            current = bindings.main("umbriel", None)
+            self.assertEqual(current["modifiers"], {"MOD": "ALT"})
+            with self.assertRaisesRegex(ValueError, "^conflict$"):
+                bindings.main("umbriel", dict(
+                    version=current["version"], index=-2, item=dict(SHORTCUT, keys="ALT + Return"),
+                ))
+        self.assertEqual(path.read_text(), '[keybinds]\n"Mod+Return" = "spawn kitty"\n')
+
     def test_key_name_uses_the_layout_instead_of_qwerty_positions(self):
         try:
             bindings.ctypes.CDLL("libxkbcommon.so.0")
@@ -211,7 +254,10 @@ class BindingTests(unittest.TestCase):
         for layout, code, char, expected in (
             ("us", 10, "!", "1"),
             ("fr", 10, "1", "ampersand"),
-            ("us,ru", 24, "Й", "Cyrillic_shorti"),
+            ("us,ru", 24, "Й", "q"),
+            ("ru,us", 24, "Й", "q"),
+            ("ru,fr", 24, "Й", "a"),
+            ("ru", 24, "Й", "Cyrillic_shorti"),
         ):
             with self.subTest(layout=layout):
                 self.assertEqual(key_name(code, char, {"layout": layout}), expected)
