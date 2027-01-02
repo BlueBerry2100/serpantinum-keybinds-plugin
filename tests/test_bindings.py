@@ -65,6 +65,13 @@ class BindingTests(unittest.TestCase):
         )
         return json.loads(result)
 
+    def test_sway_fallback_folder(self):
+        path = self.config_file("sway", CASES["sway"][0])
+        fallback = self.root / "sway/configDir"
+        fallback.mkdir()
+        path.rename(fallback / "keybinds")
+        self.assertEqual(self.cli("sway")["folder"], str(fallback))
+
     def test_round_trip_on_five_formats(self):
         for wm, (first, unsupported, last) in CASES.items():
             with self.subTest(wm=wm):
@@ -72,6 +79,7 @@ class BindingTests(unittest.TestCase):
                 original = path.read_bytes()
                 path.chmod(0o644)
                 current = bindings.main(wm, None)
+                self.assertEqual(current["folder"], str(path.parent))
                 self.assertEqual(len(current["binds"]), 2)
                 self.assertEqual(current["binds"][1]["label"], "closeWindow")
                 with patch.object(bindings.subprocess, "run", return_value=subprocess.CompletedProcess([], 0)):

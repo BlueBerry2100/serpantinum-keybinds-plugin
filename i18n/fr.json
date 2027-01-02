@@ -1,5 +1,9 @@
 {
   "title": "Raccourcis clavier",
+  "openFolder": "Ouvrir le dossier",
+  "openFolderFailed": "Impossible d’ouvrir le dossier",
+  "classicWindow": "Fenêtre classique",
+  "classicWindowHint": "À la prochaine ouverture, l’éditeur utilisera une fenêtre standard avec les raccourcis du gestionnaire de fenêtres.",
   "search": "Rechercher",
   "add": "Ajouter",
   "label": "Nom",

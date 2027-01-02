@@ -1,5 +1,9 @@
 {
   "title": "Atajos de teclado",
+  "openFolder": "Abrir carpeta",
+  "openFolderFailed": "No se pudo abrir la carpeta",
+  "classicWindow": "Ventana clásica",
+  "classicWindowHint": "Al volver a abrir el editor, se usará una ventana normal con los atajos del gestor de ventanas.",
   "search": "Buscar",
   "add": "Añadir",
   "label": "Nombre",

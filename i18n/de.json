@@ -1,5 +1,9 @@
 {
   "title": "Tastenkürzel",
+  "openFolder": "Ordner öffnen",
+  "openFolderFailed": "Ordner konnte nicht geöffnet werden",
+  "classicWindow": "Klassisches Fenster",
+  "classicWindowHint": "Beim nächsten Öffnen verwendet der Editor ein normales Fenster mit den Tastenkürzeln des Fenstermanagers.",
   "search": "Suchen",
   "add": "Hinzufügen",
   "label": "Name",

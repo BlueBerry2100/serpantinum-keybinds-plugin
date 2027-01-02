@@ -9,6 +9,7 @@ import "PluginActions.js" as Actions
 Item {
     id: window
     required property var context
+    property var managedWindow: null
     signal dismiss()
     readonly property var theme: context.theme
     focus: true
@@ -150,6 +151,15 @@ Item {
         }
         return b.name;
     }
+    readonly property string bindsFolder: nativeFile ? (documentData?.folder || "")
+                                                     : bindsPath.slice(0, bindsPath.lastIndexOf("/"))
+
+    function openFolder() {
+        if (!context.exec(["xdg-open", bindsFolder], (code) => {
+            if (code !== 0) setStatus(tr("openFolderFailed"), true);
+        })) setStatus(tr("permissions"), true);
+    }
+
     function nativeRequest(request, message) {
         if (busy) return;
         busy = true;
@@ -673,10 +683,14 @@ Item {
                             property real fromX
                             property real fromY
                             onActiveChanged: if (active) {
+                                if (window.managedWindow) {
+                                    window.managedWindow.startSystemMove();
+                                    return;
+                                }
                                 fromX = window.x;
                                 fromY = window.y;
                             }
-                            onActiveTranslationChanged: if (active && window.context.main) {
+                            onActiveTranslationChanged: if (active && !window.managedWindow && window.context.main) {
                                 window.context.main.panelX = Math.max(0, Math.min(window.parent.width - window.width, fromX + activeTranslation.x));
                                 window.context.main.panelY = Math.max(0, Math.min(window.parent.height - window.height, fromY + activeTranslation.y));
                             }
@@ -732,6 +746,16 @@ Item {
                         }
                     }
                     Item { Layout.fillHeight: true }
+                    KeyButton {
+                        objectName: "openFolder"
+                        Layout.fillWidth: true
+                        implicitHeight: window.s(36)
+                        buttonIcon: ""
+                        buttonText: window.tr("openFolder")
+                        accentColor: window.theme.surface1
+                        enabled: !window.loadFailed && !window.busy && window.bindsFolder !== ""
+                        onClicked: window.openFolder()
+                    }
                     Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: window.theme.surface1 }
                     RowLayout {
                         Layout.fillWidth: true

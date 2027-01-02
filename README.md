@@ -6,6 +6,10 @@ Find a shortcut by name, key combination or command. Click a row to change it, o
 
 ![Keyboard shortcuts on Hyprland with sample bindings](preview.png)
 
+Click **Open folder** at the bottom left to open the directory containing the active shortcut file in your file manager via `xdg-open`.
+
+The editor opens as a shell overlay by default. Enable **Classic window** in the plugin settings and reopen the editor to use your window manager’s shortcuts for closing, moving or sending the focused window to another workspace. Your window manager determines which actions are available.
+
 ## Get started
 
 Use Serpantinum 2.8 or later with SDK 1 and a supported shortcut file. The native file adapters require Python 3.11 or later and use libxkbcommon for extra key-name validation when it is available. The Hyprland JSON adapter uses Quickshell directly.

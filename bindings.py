@@ -518,7 +518,7 @@ def main(wm, request):
                     error="reload"
         except (OSError,subprocess.TimeoutExpired): error="reload"
         cfg=updated
-    return dict(binds=cfg.items, reserved=cfg.reserved, modifiers=cfg.modifiers, version=cfg.version, error=error)
+    return dict(folder=str(path.parent), binds=cfg.items, reserved=cfg.reserved, modifiers=cfg.modifiers, version=cfg.version, error=error)
 
 if __name__=="__main__":
     try: print(json.dumps(main(sys.argv[1],json.loads(sys.argv[2])),ensure_ascii=False))

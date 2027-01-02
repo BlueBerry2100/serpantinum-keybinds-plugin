@@ -5,7 +5,15 @@ import "plugin" as Plugin
 ShellRoot {
     id: test
 
+    QtObject {
+        id: mainStub
+        property real panelX: -1
+        property real panelY: -1
+        signal closeRequested()
+    }
+    property string closedId: ""
     property var requests: []
+    property string openedFolder: ""
     property var pluginSettings: ({})
     property bool actionScanFails: false
     property bool windowScanFails: false
@@ -21,7 +29,8 @@ ShellRoot {
                 compositor: {name: "sway"},
                 path: "/unused",
                 s: value => value,
-                main: {panelX: -1, panelY: -1},
+                main: mainStub,
+                windows: {close: id => test.closedId = id},
                 setting: (key, fallback) => test.pluginSettings[key] ?? fallback,
                 setSetting: (key, value) => test.pluginSettings[key] = value,
                 t: key => ({terminal: "Terminal", closeWindow: "Close window"})[key] || key,
@@ -33,6 +42,12 @@ ShellRoot {
                     surface2: "#505050", text: "#eeeeee"
                 },
                 exec: (argv, done) => {
+                    if (argv[0] === "xdg-open") {
+                        test.compare(argv.length, 2);
+                        test.openedFolder = argv[1];
+                        done(0, "", "");
+                        return true;
+                    }
                     if (argv[2] === "/unused/keymap.py") {
                         const symbol = argv[4] === "!" ? "1" : argv[4] === "1" ? "ampersand"
                             : argv[4] === "Й" ? "q" : "";
@@ -76,7 +91,7 @@ ShellRoot {
                         test.requests.push(request);
                     let binds = request && request.item === null ? [test.closeWindow] : [test.terminal, test.closeWindow];
                     if (request && request.index === -2) binds.push(request.item);
-                    done(0, JSON.stringify({binds: binds, reserved: ["SUPER + M"], version: "fixture"}), "");
+                    done(0, JSON.stringify({binds: binds, reserved: ["SUPER + M"], version: "fixture", folder: "/test config/sway/configDir"}), "");
                     return true;
                 }
             })
@@ -112,6 +127,15 @@ ShellRoot {
         onTriggered: {
             try {
                 let editor = editorComponent.createObject(content);
+                const folderButton = findChild(editor, "openFolder");
+                compare(folderButton.enabled, true);
+                folderButton.clicked();
+                compare(openedFolder, "/test config/sway/configDir");
+                editor.nativeFile = false;
+                folderButton.clicked();
+                compare(openedFolder, editor.configHome + "/hypr");
+                editor.nativeFile = true;
+                testWindowMode(editor.context);
                 testShiftedCapture(editor);
                 editor.nativeFile = true;
                 testConflictWarning(editor);
@@ -123,6 +147,21 @@ ShellRoot {
             }
             Qt.quit();
         }
+    }
+
+    function testWindowMode(context) {
+        const host = Qt.createComponent("plugin/Editor.qml");
+        if (host.status !== Component.Ready) throw new Error(host.errorString());
+        pluginSettings.classicWindow = true;
+        const loader = host.createObject(content, {plugin: context, windowId: "editor"});
+        compare(loader.item.panel.managedWindow, loader.item);
+        pluginSettings.classicWindow = false;
+        compare(loader.item.panel.managedWindow, loader.item);
+        mainStub.closeRequested();
+        compare(typeof loader.item.panel.exitCallback, "function");
+        loader.item.closed();
+        compare(closedId, "editor");
+        loader.destroy();
     }
 
     function testShiftedCapture(editor) {

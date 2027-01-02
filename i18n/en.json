@@ -1,5 +1,9 @@
 {
   "title": "Keyboard shortcuts",
+  "openFolder": "Open folder",
+  "openFolderFailed": "Could not open folder",
+  "classicWindow": "Classic window",
+  "classicWindowHint": "Next time you open the editor, it will use a regular window with system window shortcuts.",
   "search": "Search",
   "add": "Add",
   "label": "Name",
